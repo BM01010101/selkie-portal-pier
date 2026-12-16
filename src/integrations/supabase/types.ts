@@ -21,6 +21,7 @@ export type Database = {
           display_name: string
           id: string
           session_audio: boolean
+          session_desktop: string
           session_height: number
           session_transport: string
           session_width: number
@@ -33,6 +34,7 @@ export type Database = {
           display_name?: string
           id: string
           session_audio?: boolean
+          session_desktop?: string
           session_height?: number
           session_transport?: string
           session_width?: number
@@ -44,6 +46,7 @@ export type Database = {
           display_name?: string
           id?: string
           session_audio?: boolean
+          session_desktop?: string
           session_height?: number
           session_transport?: string
           session_width?: number
