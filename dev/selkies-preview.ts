@@ -5,7 +5,7 @@
 //   /desktop/<secret token>/...           (HTTP + WebSocket pass-through to Selkies on 127.0.0.1)
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import net from "node:net";
 import path from "node:path";
@@ -177,6 +177,8 @@ async function start(settings: SessionSettings, turnEnv: Record<string, string>)
   const password = randomBytes(18).toString("base64url");
   const log = openSync(`${DIR}/selkies.log`, "w");
   rmSync(SESSION_ENV_FILE, { force: true });
+  // A fresh checkout may not keep the script runnable, and Selkies runs it directly.
+  chmodSync(`${DESKTOP_DIR}/session.sh`, 0o755);
   // "selkies session" brings up the display, sound and message bus, then runs the server's XFCE session on it.
   const child = spawn(BIN, ["session", "--session", `${DESKTOP_DIR}/session.sh`], {
     cwd: DIR,
