@@ -9,10 +9,14 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+import { selkiesPreview } from "./dev/selkies-preview";
+
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // Dev-only: shows the workspace Selkies desktop in the preview (see dev/selkies-preview.ts).
+  vite: { plugins: [selkiesPreview()] },
 });
