@@ -38,3 +38,4 @@ use the editor.
 - `/desktop-control/*` checks the caller's bearer token and the `admin` role via `has_role`; the desktop itself is served only under a random per-session path. Keep both checks when changing the bridge.
 - Session setting rules (offered resolutions, defaults) live in `src/lib/session-settings.ts` and are shared by the app and the plugin; change them there only.
 - Avatars are stored in the private `avatars` bucket under `<user id>/…`; `profiles.avatar_url` holds either a provider URL or that storage path.
+- The owner's desktop server (Guacamole + Selkies Docker stack, a separate repository) is reached only by address: `DESKTOP_SERVER_URL` is read in `src/lib/desktop-server.functions.ts`, returned to admins only, and validated by `normalizeServerAddress` (https required, because the app cannot embed http). When set, the Desktop page embeds it instead of the dev-only bridge.

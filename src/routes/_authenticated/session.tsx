@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
+import { getDesktopServer } from "@/lib/desktop-server.functions";
 import { getDesktopStatus, openDesktopTerminal, runningDesktop, startDesktop, stopDesktop } from "@/lib/desktop-control";
 import { profileQuery } from "@/lib/profile";
 import { normalizeSessionSettings, RESOLUTIONS, resolutionId, type SessionSettings } from "@/lib/session-settings";
@@ -33,6 +35,8 @@ function SessionPage() {
   const queryClient = useQueryClient();
   const { data: profile } = useSuspenseQuery(profileQuery(userId));
   const { data: status } = useQuery({ queryKey: STATUS_KEY, queryFn: getDesktopStatus });
+  const fetchServer = useServerFn(getDesktopServer);
+  const { data: server } = useQuery({ queryKey: ["desktop-server"], queryFn: () => fetchServer() });
 
   const saved = normalizeSessionSettings({
     audio: profile.session_audio,
@@ -89,14 +93,17 @@ function SessionPage() {
   });
 
   const running = runningDesktop(status);
-  const unavailable = status?.available === false;
-  const forbidden = status !== undefined && "forbidden" in status;
+  const forbidden = (status !== undefined && "forbidden" in status) || server?.access === false;
+  const unavailable = status?.available === false && !forbidden;
   const changed =
     running !== null &&
     (running.settings.audio !== saved.audio ||
       running.settings.width !== saved.width ||
       running.settings.transport !== saved.transport ||
       running.settings.height !== saved.height);
+
+  // When the owner's desktop server is connected, it replaces the workspace test desktop.
+  if (server?.url) return <ServerDesktop url={server.url} />;
 
   return (
     <div className="grid gap-6 p-4 sm:p-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
@@ -214,6 +221,38 @@ function SessionPage() {
               </p>
             </div>
           )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ServerDesktop({ url }: { url: string }) {
+  return (
+    <div className="grid gap-6 p-4 sm:p-6 xl:grid-cols-[20rem_minmax(0,1fr)]">
+      <section className="h-fit rounded-lg border border-border bg-card p-5">
+        <h1 className="text-lg font-semibold">Desktop server</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Sign in with your desktop account, then use the power button in the top-right corner to pick Linux Mint or
+          Tiny 11.
+        </p>
+        <Button asChild variant="outline" className="mt-6 w-full">
+          <a href={url} target="_blank" rel="noreferrer">
+            Open in a new tab
+          </a>
+        </Button>
+        <p className="mt-6 border-t border-border pt-4 font-mono text-xs text-muted-foreground">
+          Connected · 1920×1080
+        </p>
+      </section>
+      <section className="min-w-0">
+        <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+          <iframe
+            src={url}
+            title="Remote desktop"
+            className="absolute inset-0 size-full"
+            allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad"
+          />
         </div>
       </section>
     </div>
