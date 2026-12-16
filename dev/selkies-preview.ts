@@ -1,12 +1,14 @@
-// Dev-server-only plugin: runs a Selkies desktop inside the workspace and shows it in the preview.
+// Dev-server-only plugin: runs the desktop from the owner's desktop server repository (XFCE with the
+// Linux Mint or Tiny 11 look, see dev/server-desktop) inside the workspace, streamed by Selkies.
 // It never ships in the published app. It serves:
 //   /desktop-control/{status,start,stop,terminal}  (signed-in admins only)
 //   /desktop/<secret token>/...           (HTTP + WebSocket pass-through to Selkies on 127.0.0.1)
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import net from "node:net";
+import path from "node:path";
 import { promisify } from "node:util";
 import { loadEnv, type Plugin } from "vite";
 
@@ -19,6 +21,8 @@ const DEB_URL =
   "https://github.com/selkies-project/selkies/releases/download/2.3.0/selkies-2.3.0-amd64.deb";
 const PORT = 8090;
 const AUTH_USER = "desk";
+const DESKTOP_DIR = path.resolve(process.cwd(), "dev/server-desktop");
+const SESSION_ENV_FILE = `${DIR}/session-env`;
 
 type State = {
   child: ChildProcess;
@@ -47,7 +51,7 @@ function desktopEnv(extra: Record<string, string>, apps: string[]): Record<strin
   const passthrough = Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] =>
-        entry[1] !== undefined && /^(NIX_LD|NIX_LD_LIBRARY_PATH|LD_LIBRARY_PATH|FONTCONFIG_FILE|FONTCONFIG_PATH|LOCALE_ARCHIVE|SSL_CERT_FILE|TZ)$/.test(entry[0]),
+        entry[1] !== undefined && entry[1] !== "" && /^(NIX_LD|NIX_LD_LIBRARY_PATH|LD_LIBRARY_PATH|FONTCONFIG_FILE|FONTCONFIG_PATH|LOCALE_ARCHIVE|SSL_CERT_FILE|TZ)$/.test(entry[0]),
     ),
   );
   return {
@@ -58,15 +62,47 @@ function desktopEnv(extra: Record<string, string>, apps: string[]): Record<strin
     LANG: "C.UTF-8",
     TERM: "xterm-256color",
     SHELL: "/bin/bash",
-    XDG_DATA_DIRS: [...apps.map((app) => `${app}/share`), "/usr/local/share", "/usr/share"].join(":"),
-    MOZ_ENABLE_WAYLAND: "1",
+    // XFCE finds its themes, icons, menus and settings schemas through these.
+    XDG_DATA_DIRS: [
+      ...apps.flatMap((app) => [`${app}/share`, ...schemaDirs(app)]),
+      "/usr/local/share",
+      "/usr/share",
+    ].join(":"),
+    XDG_CONFIG_DIRS: [...apps.map((app) => `${app}/etc/xdg`).filter((dir) => existsSync(dir)), "/etc/xdg"].join(":"),
+    OSBOOT_WALLPAPERS: `${DESKTOP_DIR}/wallpapers`,
     ...extra,
   };
 }
 
-// Apps for the desktop, fetched once each with nix: a terminal (foot) and Firefox. One that
-// cannot be fetched is left out.
-const APPS = ["foot", "firefox"] as const;
+function schemaDirs(app: string): string[] {
+  const root = `${app}/share/gsettings-schemas`;
+  return existsSync(root) ? readdirSync(root).map((name) => `${root}/${name}`) : [];
+}
+
+// What the server's desktop image installs, fetched once each with nix: XFCE, its terminal and file
+// manager, the Greybird themes the two looks use, and Firefox. One that cannot be fetched is left out.
+const APPS = [
+  "xfce.xfce4-session",
+  "xfce.xfce4-panel",
+  "xfce.xfwm4",
+  "xfce.xfdesktop",
+  "xfce.xfce4-terminal",
+  "xfce.thunar",
+  "xfce.xfconf",
+  "xfce.xfce4-settings",
+  "xfce.garcon",
+  "xfce.exo",
+  "xfce.tumbler",
+  "greybird",
+  "adwaita-icon-theme",
+  "hicolor-icon-theme",
+  "shared-mime-info",
+  "gsettings-desktop-schemas",
+  "gtk3",
+  "dbus",
+  "xrandr",
+  "firefox",
+] as const;
 const appPaths = new Map<string, string | null>();
 async function fetchApps(): Promise<{ all: string[] }> {
   for (const app of APPS) {
@@ -81,29 +117,21 @@ async function fetchApps(): Promise<{ all: string[] }> {
 }
 
 // Opens a terminal window on the running desktop. Its shell gets the session's own display, sound
-// and message bus, so whatever is typed there (firefox, for one) runs inside the Selkies session.
+// and message bus (written by dev/server-desktop/session.sh), so whatever is typed there runs
+// inside the desktop.
 function openTerminal(): boolean {
-  const term = appPaths.get("foot");
-  const match = /session bus at unix:path=(\S+)\/bus/.exec(readFileSync(`${DIR}/selkies.log`, "latin1"));
-  const dir = match?.[1];
-  if (!state || !term || !dir) return false;
+  const term = appPaths.get("xfce.xfce4-terminal");
+  if (!state || !term || !existsSync(SESSION_ENV_FILE)) return false;
+  const session = Object.fromEntries(
+    readFileSync(SESSION_ENV_FILE, "utf8")
+      .split("\n")
+      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)] as const)
+      .filter(([key]) => /^(DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|PULSE_SERVER)$/.test(key)),
+  );
+  if (!session["DISPLAY"]) return false;
   const apps = [...appPaths.values()].filter((path): path is string => path !== null);
-  const env = desktopEnv(
-    {
-      XDG_RUNTIME_DIR: dir,
-      WAYLAND_DISPLAY: "wayland-1",
-      DBUS_SESSION_BUS_ADDRESS: `unix:path=${dir}/bus`,
-      PULSE_SERVER: `unix:${dir}/pulse/native`,
-    },
-    apps,
-  );
-  // The shell's own startup files reset PATH, so the desktop's apps are put back on it afterwards.
-  const rc = `${DIR}/bashrc`;
-  writeFileSync(
-    rc,
-    `[ -f ~/.bashrc ] && . ~/.bashrc\nexport PATH="${apps.map((app) => `${app}/bin`).join(":")}:$PATH"\n`,
-  );
-  spawn(`${term}/bin/foot`, ["bash", "--rcfile", rc], { cwd: env["HOME"], env, stdio: "ignore", detached: true }).unref();
+  const env = desktopEnv(session, apps);
+  spawn(`${term}/bin/xfce4-terminal`, [], { cwd: env["HOME"], env, stdio: "ignore", detached: true }).unref();
   return true;
 }
 
@@ -148,7 +176,11 @@ async function start(settings: SessionSettings, turnEnv: Record<string, string>)
   const token = randomBytes(16).toString("hex");
   const password = randomBytes(18).toString("base64url");
   const log = openSync(`${DIR}/selkies.log`, "w");
-  const child = spawn(BIN, [], {
+  rmSync(SESSION_ENV_FILE, { force: true });
+  // A fresh checkout may not keep the script runnable, and Selkies runs it directly.
+  chmodSync(`${DESKTOP_DIR}/session.sh`, 0o755);
+  // "selkies session" brings up the display, sound and message bus, then runs the server's XFCE session on it.
+  const child = spawn(BIN, ["session", "--session", `${DESKTOP_DIR}/session.sh`], {
     cwd: DIR,
     stdio: ["ignore", log, log],
     env: desktopEnv({
@@ -161,6 +193,11 @@ async function start(settings: SessionSettings, turnEnv: Record<string, string>)
       SELKIES_AUDIO_ON_START: String(settings.audio),
       SELKIES_BASIC_AUTH_USER: AUTH_USER,
       SELKIES_BASIC_AUTH_PASSWORD: password,
+      SELKIES_WAYLAND: "false",
+      SELKIES_ENCODER: "h264enc",
+      SELKIES_VIDEO_ON_START: "true",
+      DESKTOP_FLAVOUR: settings.desktop,
+      SESSION_ENV_FILE,
       ...transportEnv(settings, turnEnv),
     }, apps),
   });
@@ -171,11 +208,7 @@ async function start(settings: SessionSettings, turnEnv: Record<string, string>)
   });
   for (let i = 0; i < 120; i++) {
     if (state !== current) throw new Error("Selkies stopped while starting");
-    if (await ping()) {
-      // Give the desktop shell a moment to come up, then open a terminal on it.
-      setTimeout(() => state === current && openTerminal(), 4000);
-      return;
-    }
+    if (await ping()) return;
     await new Promise((r) => setTimeout(r, 500));
   }
   await stop();

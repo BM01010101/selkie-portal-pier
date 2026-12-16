@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getDesktopServer } from "@/lib/desktop-server.functions";
 import { getDesktopStatus, openDesktopTerminal, runningDesktop, startDesktop, stopDesktop } from "@/lib/desktop-control";
 import { profileQuery } from "@/lib/profile";
-import { normalizeSessionSettings, RESOLUTIONS, resolutionId, type SessionSettings } from "@/lib/session-settings";
+import { DESKTOPS, normalizeSessionSettings, RESOLUTIONS, resolutionId, type SessionSettings } from "@/lib/session-settings";
 
 export const Route = createFileRoute("/_authenticated/session")({
   head: () => ({
@@ -43,6 +43,7 @@ function SessionPage() {
     width: profile.session_width,
     height: profile.session_height,
     transport: profile.session_transport,
+    desktop: profile.session_desktop,
   });
 
   // Each change is saved to the person's profile right away, so it is there next time.
@@ -55,6 +56,7 @@ function SessionPage() {
           session_width: next.width,
           session_height: next.height,
           session_transport: next.transport,
+          session_desktop: next.desktop,
         })
         .eq("id", userId);
       if (error) throw error;
@@ -68,6 +70,7 @@ function SessionPage() {
               session_width: next.width,
               session_height: next.height,
               session_transport: next.transport,
+              session_desktop: next.desktop,
             }
           : old,
       );
@@ -100,6 +103,7 @@ function SessionPage() {
     (running.settings.audio !== saved.audio ||
       running.settings.width !== saved.width ||
       running.settings.transport !== saved.transport ||
+      running.settings.desktop !== saved.desktop ||
       running.settings.height !== saved.height);
 
   // When the owner's desktop server is connected, it replaces the workspace test desktop.
@@ -112,6 +116,25 @@ function SessionPage() {
         <p className="mt-1 text-sm text-muted-foreground">Saved to your account as you change them.</p>
 
         <div className="mt-6 grid gap-2">
+          <Label htmlFor="desktop">Desktop</Label>
+          <Select
+            value={saved.desktop}
+            onValueChange={(value) => save.mutate({ ...saved, desktop: value === "tiny11" ? "tiny11" : "mint" })}
+          >
+            <SelectTrigger id="desktop" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DESKTOPS.map((d) => (
+                <SelectItem key={d.id} value={d.id}>
+                  {d.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="mt-5 grid gap-2">
           <Label htmlFor="resolution">Desktop resolution</Label>
           <Select
             value={resolutionId(saved)}
@@ -183,7 +206,7 @@ function SessionPage() {
         )}
         <p className="mt-6 border-t border-border pt-4 font-mono text-xs text-muted-foreground">
           {running
-            ? `Running · ${running.settings.width}×${running.settings.height} · audio ${running.settings.audio ? "on" : "off"} · ${running.settings.transport === "webrtc" ? "WebRTC" : "WebSocket"}`
+            ? `Running · ${DESKTOPS.find((d) => d.id === running.settings.desktop)?.label ?? "Linux Mint"} · ${running.settings.width}×${running.settings.height} · audio ${running.settings.audio ? "on" : "off"} · ${running.settings.transport === "webrtc" ? "WebRTC" : "WebSocket"}`
             : unavailable
               ? "Not available here"
               : forbidden
