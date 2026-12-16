@@ -1,16 +1,100 @@
 [
-  {"capability":"code","source":"GitHub BM01010101/selkie-desktop-portal (main)","outcome":"migrate","status":"in_progress","next_action":"verify build and pages"},
-  {"capability":"schema","source":"drizzle/migrations 0000-0003 (profiles, user_roles, has_role, signup trigger)","outcome":"migrate","status":"in_progress","next_action":"apply to Lovable Cloud"},
-  {"capability":"records","source":"profiles, user_roles rows in the old project's database","outcome":"migrate","status":"pending","next_action":"user exports profiles and user_roles as CSV from the old project"},
-  {"capability":"auth identities","source":"old project's accounts (email, Google, Lovable)","outcome":"migrate","status":"pending","next_action":"user exports users (email, id) from the old project, or signs up again"},
-  {"capability":"authorization","source":"user_roles + has_role admin check for desktop access","outcome":"migrate","status":"in_progress","next_action":"grant admin to the owner's new account once it exists"},
-  {"capability":"uploaded file bytes","source":"private avatars bucket","outcome":"migrate","status":"pending","next_action":"recreate bucket; existing pictures need re-upload or an export"},
-  {"capability":"external providers","source":"Google and Lovable sign-in (managed), Google Fonts","outcome":"preserve","status":"in_progress","next_action":"enable providers"},
-  {"capability":"public endpoints","source":"none in published app; /desktop-control and /desktop are dev-server-only","outcome":"preserve","status":"in_progress","next_action":"verify in preview"},
-  {"capability":"callbacks","source":"sign-in redirect to /auth","outcome":"preserve","status":"in_progress","next_action":"verify"},
-  {"capability":"webhooks","source":"none","outcome":"n/a","status":"verified","next_action":""},
-  {"capability":"schedules","source":"none","outcome":"n/a","status":"verified","next_action":""},
-  {"capability":"secrets","source":"optional DESKTOP_TURN_* (WebRTC relay)","outcome":"preserve","status":"pending","next_action":"only needed if the owner uses a relay; add in Project Settings → Secrets"},
-  {"capability":"cutover","source":"https://selkie-desktop-portal.lovable.app","outcome":"keep old site live until user publishes this one","status":"pending","next_action":"user decides when to publish"},
-  {"capability":"verification","source":"-","outcome":"-","status":"pending","next_action":"build, tests, pages, sign-up, profile write"}
+  {
+    "capability": "code",
+    "source": "GitHub BM01010101/selkie-desktop-portal (main)",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": ""
+  },
+  {
+    "capability": "schema",
+    "source": "drizzle/migrations 0000-0003 (profiles, user_roles, has_role, signup trigger)",
+    "outcome": "migrate",
+    "status": "verified",
+    "next_action": ""
+  },
+  {
+    "capability": "records",
+    "source": "profiles, user_roles rows in the old project's database",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "user exports profiles and user_roles as CSV from the old project"
+  },
+  {
+    "capability": "auth identities",
+    "source": "old project's accounts (email, Google, Lovable)",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "user exports users (email, id) from the old project, or signs up again"
+  },
+  {
+    "capability": "authorization",
+    "source": "user_roles + has_role admin check for desktop access",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "grant admin to the owner's new account once it exists"
+  },
+  {
+    "capability": "uploaded file bytes",
+    "source": "private avatars bucket",
+    "outcome": "migrate",
+    "status": "pending",
+    "next_action": "bucket recreated; existing pictures need re-upload or an export"
+  },
+  {
+    "capability": "external providers",
+    "source": "Google and Lovable sign-in (managed), Google Fonts",
+    "outcome": "preserve",
+    "status": "in_progress",
+    "next_action": "Google and Lovable sign-in enabled; real provider sign-in not exercised"
+  },
+  {
+    "capability": "public endpoints",
+    "source": "none in published app; /desktop-control and /desktop are dev-server-only",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "desktop bridge answers and refuses non-admins in preview; starting a desktop not exercised"
+  },
+  {
+    "capability": "callbacks",
+    "source": "sign-in redirect to /auth",
+    "outcome": "preserve",
+    "status": "in_progress",
+    "next_action": "confirm with a real Google/Lovable sign-in"
+  },
+  {
+    "capability": "webhooks",
+    "source": "none",
+    "outcome": "n/a",
+    "status": "verified",
+    "next_action": ""
+  },
+  {
+    "capability": "schedules",
+    "source": "none",
+    "outcome": "n/a",
+    "status": "verified",
+    "next_action": ""
+  },
+  {
+    "capability": "secrets",
+    "source": "optional DESKTOP_TURN_* (WebRTC relay)",
+    "outcome": "preserve",
+    "status": "pending",
+    "next_action": "only needed if the owner uses a relay; add in Project Settings \u2192 Secrets"
+  },
+  {
+    "capability": "cutover",
+    "source": "https://selkie-desktop-portal.lovable.app",
+    "outcome": "keep old site live until user publishes this one",
+    "status": "pending",
+    "next_action": "user decides when to publish"
+  },
+  {
+    "capability": "verification",
+    "source": "-",
+    "outcome": "-",
+    "status": "in_progress",
+    "next_action": "build ok, 5 tests pass, home/auth/session/profile checked as a test user; desktop start, picture upload and provider sign-in unchecked"
+  }
 ]
