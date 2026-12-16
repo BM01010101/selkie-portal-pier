@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 
-const COLUMNS = "id, display_name, avatar_url, session_audio, session_width, session_height, session_transport";
+const COLUMNS = "id, display_name, avatar_url, session_audio, session_width, session_height, session_transport, session_desktop";
 
 export const profileQuery = (userId: string) =>
   queryOptions({

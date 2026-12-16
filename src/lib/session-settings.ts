@@ -10,16 +10,24 @@ export const RESOLUTIONS = [
 export const TRANSPORTS = ["websockets", "webrtc"] as const;
 export type Transport = (typeof TRANSPORTS)[number];
 
-export type SessionSettings = { audio: boolean; width: number; height: number; transport: Transport };
+/** The two looks the desktop server gives every account. */
+export const DESKTOPS = [
+  { id: "mint", label: "Linux Mint" },
+  { id: "tiny11", label: "Tiny 11" },
+] as const;
+export type Desktop = (typeof DESKTOPS)[number]["id"];
+
+export type SessionSettings = { audio: boolean; width: number; height: number; transport: Transport; desktop: Desktop };
 
 export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   audio: true,
   width: 1920,
   height: 1080,
   transport: "websockets",
+  desktop: "mint",
 };
 
-/** Anything that is not one of the offered resolutions falls back to 1080p; audio defaults to on, streaming to websockets. */
+/** Anything that is not one of the offered resolutions falls back to 1080p; audio defaults to on, streaming to websockets, the desktop to Linux Mint. */
 export function normalizeSessionSettings(input: unknown): SessionSettings {
   const raw = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   const match = RESOLUTIONS.find((r) => r.width === raw["width"] && r.height === raw["height"]);
@@ -28,6 +36,7 @@ export function normalizeSessionSettings(input: unknown): SessionSettings {
     width: match?.width ?? DEFAULT_SESSION_SETTINGS.width,
     height: match?.height ?? DEFAULT_SESSION_SETTINGS.height,
     transport: raw["transport"] === "webrtc" ? "webrtc" : DEFAULT_SESSION_SETTINGS.transport,
+    desktop: raw["desktop"] === "tiny11" ? "tiny11" : DEFAULT_SESSION_SETTINGS.desktop,
   };
 }
 

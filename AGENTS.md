@@ -33,7 +33,7 @@ use the editor.
 
 - The Selkies desktop bridge lives in `dev/selkies-preview.ts` as a dev-server-only Vite plugin (`apply: "serve"`); keep process spawning and Node-only code there, never in `src/`, because the published Worker cannot run it.
 - The plugin spawns the desktop and its apps with an allowlisted environment (`desktopEnv`), never `process.env`: the dev server's variables hold backend secrets.
-- Terminals are opened by the plugin's `openTerminal`, which passes the session's Wayland, D-Bus and PulseAudio addresses so commands run inside the Selkies session; add desktop launchers the same way.
+- The preview desktop is the owner's desktop server session (XFCE, Linux Mint or Tiny 11 look): `dev/server-desktop/session.sh` and `desktop-theme.sh` mirror that repository's scripts, run by `selkies session` on X11. Programs opened by the plugin (`openTerminal`) take the display, bus and sound addresses from the session-env file that script writes; add desktop launchers the same way.
 - WebRTC relay settings reach Selkies only through `transportEnv` from `DESKTOP_TURN_*` variables (HOST, PORT, USERNAME, PASSWORD, optional PROTOCOL, TLS); never pass other dev-server variables to the desktop.
 - `/desktop-control/*` checks the caller's bearer token and the `admin` role via `has_role`; the desktop itself is served only under a random per-session path. Keep both checks when changing the bridge.
 - Session setting rules (offered resolutions, defaults) live in `src/lib/session-settings.ts` and are shared by the app and the plugin; change them there only.

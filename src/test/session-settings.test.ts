@@ -9,6 +9,7 @@ describe("session settings", () => {
       width: 1920,
       height: 1080,
       transport: "websockets",
+      desktop: "mint",
     });
   });
 
@@ -18,6 +19,7 @@ describe("session settings", () => {
       width: 1280,
       height: 720,
       transport: "websockets",
+      desktop: "mint",
     });
   });
 
@@ -27,11 +29,17 @@ describe("session settings", () => {
       width: 1920,
       height: 1080,
       transport: "websockets",
+      desktop: "mint",
     });
   });
 
   it("keeps WebRTC when chosen and ignores any other streaming type", () => {
     expect(normalizeSessionSettings({ transport: "webrtc" }).transport).toBe("webrtc");
     expect(normalizeSessionSettings({ transport: "carrier-pigeon" }).transport).toBe("websockets");
+  });
+
+  it("keeps Tiny 11 when chosen and falls back to Linux Mint for any other desktop", () => {
+    expect(normalizeSessionSettings({ desktop: "tiny11" }).desktop).toBe("tiny11");
+    expect(normalizeSessionSettings({ desktop: "windows" }).desktop).toBe("mint");
   });
 });
