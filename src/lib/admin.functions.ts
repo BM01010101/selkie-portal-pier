@@ -64,13 +64,17 @@ export const listAccounts = createServerFn({ method: "GET" })
     );
 
     return users
-      .map((user) => ({
-        id: user.id,
-        email: user.email ?? "",
-        displayName: names.get(user.id) || user.displayName || user.email?.split("@")[0] || "Account",
-        isAdmin: admins.has(user.id),
-        createdAt: user.createTime ? timestampDate(user.createTime).toISOString() : null,
-      }))
+      .map((user) => {
+        // The account id is the last part of its resource name (tenants/…/users/<id>).
+        const id = user.name.split("/").pop() ?? "";
+        return {
+          id,
+          email: user.email ?? "",
+          displayName: names.get(id) || user.displayName || user.email?.split("@")[0] || "Account",
+          isAdmin: admins.has(id),
+          createdAt: user.createTime ? timestampDate(user.createTime).toISOString() : null,
+        };
+      })
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
   });
 
