@@ -6,6 +6,7 @@ import { Wordmark } from "@/components/Wordmark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { claimAdminRole } from "@/lib/admin-role.functions";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/auth")({
@@ -31,11 +32,18 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
+  // The owner's account holds the admin role, granted here on every sign-in.
+  function openDesktop() {
+    void claimAdminRole().catch(() => {});
+    void navigate({ to: "/session", replace: true });
+  }
+
   // Someone who is already signed in goes straight to their desktop.
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => {
-      if (data.session) void navigate({ to: "/session", replace: true });
+      if (data.session) openDesktop();
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   async function submit(event: FormEvent) {
@@ -45,7 +53,7 @@ function AuthPage() {
       if (mode === "in") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) return void toast.error(error.message);
-        void navigate({ to: "/session", replace: true });
+        openDesktop();
       } else {
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -53,7 +61,7 @@ function AuthPage() {
           options: { emailRedirectTo: `${window.location.origin}/auth`, data: { display_name: name.trim() } },
         });
         if (error) return void toast.error(error.message);
-        if (data.session) void navigate({ to: "/session", replace: true });
+        if (data.session) openDesktop();
         else setSent(true);
       }
     } finally {
