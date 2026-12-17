@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -14,9 +13,9 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in — Deskport" },
-      { name: "description", content: "Sign in to Deskport with email, Google or Lovable." },
+      { name: "description", content: "Sign in to Deskport with email or Google." },
       { property: "og:title", content: "Sign in — Deskport" },
-      { property: "og:description", content: "Sign in to Deskport with email, Google or Lovable." },
+      { property: "og:description", content: "Sign in to Deskport with email or Google." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -51,7 +50,7 @@ function AuthPage() {
     });
   }, [navigate]);
 
-  async function withProvider(provider: "google" | "lovable") {
+  async function withProvider(provider: "google") {
     const result = await lovable.auth.signInWithOAuth(provider, {
       redirect_uri: `${window.location.origin}/auth`,
     });
@@ -114,10 +113,6 @@ function AuthPage() {
               >
                 <GoogleLogo />
                 Continue with Google
-              </Button>
-              <Button type="button" variant="outline" className="h-10" onClick={() => void withProvider("lovable")}>
-                <LovableMark className="size-[18px]" />
-                Continue with Lovable
               </Button>
             </div>
             <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">

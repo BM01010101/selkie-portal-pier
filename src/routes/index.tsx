@@ -48,7 +48,7 @@ function Index() {
           {[
             ["Resolution", "720p to 1440p"],
             ["Sound", "On or off"],
-            ["Accounts", "Email, Google, Lovable"],
+            ["Accounts", "Email or Google"],
           ].map(([term, value]) => (
             <div key={term} className="bg-background p-5">
               <dt className="text-xs tracking-widest text-muted-foreground uppercase">{term}</dt>
