@@ -5,7 +5,7 @@
 // It never ships in the published app. It serves:
 //   /desktop-control/{status,start,stop,terminal}  (signed-in accounts only, always their own desktop)
 //   /desktop/<secret token>/...           (HTTP + WebSocket pass-through to that account's Selkies)
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   accessSync,
@@ -13,6 +13,7 @@ import {
   chownSync,
   constants,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   openSync,
@@ -28,6 +29,9 @@ import { loadEnv, type Plugin } from "vite";
 
 import {
   desktopAccount,
+  desktopHomePath,
+  desktopLoginName,
+  desktopLoginUid,
   verifyBridgeAccount,
   type BridgeAccount,
   type DesktopAccount,
@@ -39,7 +43,9 @@ const run = promisify(execFile);
 const ROOT = "/tmp/selkies-preview";
 const BIN = `${ROOT}/root/opt/selkies/bin/selkies`;
 const SESSIONS_DIR = `${ROOT}/sessions`;
-const HOMES_DIR = `${ROOT}/homes`;
+// Each account's home lives outside the session root (a named volume in compose), so its settings
+// and files outlive a restart of its desktop, of the dev server and of the container.
+const HOMES_DIR = process.env["DESKTOP_HOMES_DIR"] || `${ROOT}/homes`;
 const DEB_URL =
   "https://github.com/selkies-project/selkies/releases/download/2.3.0/selkies-2.3.0-amd64.deb";
 // One streaming port per running desktop, and a cap so a crowd cannot exhaust the workspace.
@@ -131,6 +137,68 @@ function desktopOwner(): DesktopAccount | null {
   } catch {
     return null;
   }
+}
+
+function passwdText(): string {
+  try {
+    return readFileSync("/etc/passwd", "utf8");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The unprivileged account this desktop runs as. Each signed-in account gets its own, created on
+ * first use with a uid derived from the account, so one desktop's terminal cannot read another
+ * desktop's home. Started unprivileged, the session keeps the account the dev server runs as.
+ */
+function accountOwner(key: string, home: string): DesktopAccount | null {
+  const base = desktopOwner();
+  if (!base) return null;
+  const name = desktopLoginName(key);
+  const existing = desktopAccount(passwdText(), name);
+  if (existing) return existing;
+  try {
+    execFileSync(
+      "useradd",
+      [
+        "--uid",
+        String(desktopLoginUid(key)),
+        "--gid",
+        String(base.gid),
+        "--home-dir",
+        home,
+        "--no-create-home",
+        "--shell",
+        "/bin/bash",
+        name,
+      ],
+      { stdio: "ignore" },
+    );
+  } catch {
+    // An account that cannot be created (its uid already taken) falls back to the shared account.
+    return base;
+  }
+  return desktopAccount(passwdText(), name) ?? base;
+}
+
+/** One account's home: created once, private to that account, never cleared by a restart. */
+function ensureHome(key: string, owner: DesktopAccount | null): string {
+  const home = desktopHomePath(HOMES_DIR, key);
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  chmodSync(home, 0o700);
+  if (owner) chownSync(home, owner.uid, owner.gid);
+  adoptLegacyHome(key, home, owner);
+  return home;
+}
+
+// A home kept in the session root before homes moved out of it is carried over once.
+function adoptLegacyHome(key: string, home: string, owner: DesktopAccount | null) {
+  const legacy = `${ROOT}/homes/${key}`;
+  if (home === legacy || !existsSync(legacy)) return;
+  if (readdirSync(home).length > 0) return;
+  cpSync(legacy, home, { recursive: true });
+  if (owner) own(home, owner);
 }
 
 /** The account id as a directory name: fixed-length and safe, whatever the id holds. */
@@ -390,21 +458,18 @@ async function start(
   }
   await install();
   // The whole session runs as an unprivileged account: root would put a root shell on the workspace.
-  const owner = runningAsRoot() ? desktopOwner() : null;
+  const owner = runningAsRoot() ? accountOwner(key, desktopHomePath(HOMES_DIR, key)) : null;
   if (runningAsRoot() && !owner) {
     throw new Error("The desktop needs an unprivileged account to run as");
   }
   const dir = `${SESSIONS_DIR}/${key}`;
-  const home = `${HOMES_DIR}/${key}`;
   const envFile = `${dir}/session-env`;
+  // The home belongs to that account and outlives the session, so it is created, never cleared.
+  const home = ensureHome(key, owner);
+  // The session's own runtime directory is thrown away and rebuilt for every start.
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  mkdirSync(home, { recursive: true });
-  // Both belong to the account the session runs as, which writes its settings and its env file.
-  if (owner) {
-    chownSync(dir, owner.uid, owner.gid);
-    chownSync(home, owner.uid, owner.gid);
-  }
+  if (owner) chownSync(dir, owner.uid, owner.gid);
   const desktop = stageDesktop(dir, owner);
   const { all: apps } = await fetchApps();
   const port = await freePort();
@@ -559,7 +624,9 @@ export function selkiesPreview(): Plugin {
       );
     },
     configureServer(server) {
-      // A restarted dev server cannot reach the desktops an earlier one started, so they are cleared.
+      // A restarted dev server cannot reach the desktops an earlier one started, so their session
+      // runtimes are cleared. Only those: each account's home lives outside the session root and is
+      // kept, so its desktop comes back with its settings, files and launchers.
       void run("pkill", ["-f", `${ROOT}/root/opt/selkies/bin/selkies`]).catch(() => undefined);
       rmSync(SESSIONS_DIR, { recursive: true, force: true });
       sessions.clear();

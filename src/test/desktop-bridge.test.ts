@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { desktopAccount, verifyBridgeAccount } from "@/lib/desktop-bridge";
+import {
+  desktopAccount,
+  desktopHomePath,
+  desktopLoginName,
+  desktopLoginUid,
+  verifyBridgeAccount,
+} from "@/lib/desktop-bridge";
 
 const bridge = { supabaseUrl: "https://project.supabase.co", supabaseKey: "publishable-key" };
 
@@ -124,5 +130,38 @@ describe("desktop account", () => {
 
   it("returns nothing when only root exists", () => {
     expect(desktopAccount("root:x:0:0:root:/root:/bin/bash")).toBeNull();
+  });
+});
+
+describe("desktop home and account", () => {
+  const key = "8b0f1c2d3e4f5a6b";
+
+  it("keeps one home per account, under the durable homes root", () => {
+    expect(desktopHomePath("/var/lib/selkies-preview/homes", key)).toBe(
+      `/var/lib/selkies-preview/homes/${key}`,
+    );
+    expect(desktopHomePath("/var/lib/selkies-preview/homes", "2c71")).not.toBe(
+      desktopHomePath("/var/lib/selkies-preview/homes", key),
+    );
+  });
+
+  it("gives each account its own unix account and uid, the same on every restart", () => {
+    expect(desktopLoginName(key)).toBe("desk-8b0f1c2d3e4f");
+    expect(desktopLoginName(key)).not.toBe(desktopLoginName("2c71"));
+    expect(desktopLoginUid(key)).toBe(desktopLoginUid(key));
+  });
+
+  it("keeps that uid in the range a regular account may use", () => {
+    for (const id of ["8b0f1c2d3e4f5a6b", "2c71", "ffffffff", "00000000"]) {
+      const uid = desktopLoginUid(id);
+      expect(uid).toBeGreaterThanOrEqual(1000);
+      expect(uid).toBeLessThan(65534);
+    }
+    expect(
+      desktopAccount(
+        `desk-8b0f1c2d3e4f:x:${desktopLoginUid(key)}:1000::/home/x:/bin/bash`,
+        "desk-8b0f1c2d3e4f",
+      ),
+    ).toEqual({ name: "desk-8b0f1c2d3e4f", uid: desktopLoginUid(key), gid: 1000, home: "/home/x" });
   });
 });
