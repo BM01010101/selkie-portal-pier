@@ -28,7 +28,9 @@ describe("desktop bridge access", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(verifyBridgeAccount(bridge, "Bearer session-token")).resolves.toBe("ok");
+    await expect(verifyBridgeAccount(bridge, "Bearer session-token")).resolves.toEqual({
+      id: "8b0f",
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
       "https://project.supabase.co/auth/v1/user",
@@ -36,6 +38,26 @@ describe("desktop bridge access", () => {
         headers: expect.objectContaining({ authorization: "Bearer session-token" }),
       }),
     );
+  });
+
+  it("names the account, so each person gets their own desktop", async () => {
+    const ids = ["8b0f", "2c71"];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ id: ids.shift() }) })),
+    );
+
+    await expect(verifyBridgeAccount(bridge, "Bearer one")).resolves.toEqual({ id: "8b0f" });
+    await expect(verifyBridgeAccount(bridge, "Bearer two")).resolves.toEqual({ id: "2c71" });
+  });
+
+  it("refuses a token whose account has no id", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({}) })),
+    );
+
+    await expect(verifyBridgeAccount(bridge, "Bearer session-token")).resolves.toBe("signed-out");
   });
 
   it("refuses a request that carries no bearer token", async () => {

@@ -1,10 +1,12 @@
 // Dev-server-only plugin: runs the desktop from the owner's desktop server repository (XFCE with the
 // Linux Mint or Tiny 11 look, see dev/server-desktop) inside the workspace, streamed by Selkies.
+// Every signed-in account gets a desktop of its own: its own XFCE session, display, sound server,
+// home directory and streaming port, so one account never sees another's windows or files.
 // It never ships in the published app. It serves:
-//   /desktop-control/{status,start,stop,terminal}  (signed-in accounts only)
-//   /desktop/<secret token>/...           (HTTP + WebSocket pass-through to Selkies on 127.0.0.1)
+//   /desktop-control/{status,start,stop,terminal}  (signed-in accounts only, always their own desktop)
+//   /desktop/<secret token>/...           (HTTP + WebSocket pass-through to that account's Selkies)
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   accessSync,
   chmodSync,
@@ -27,23 +29,32 @@ import { loadEnv, type Plugin } from "vite";
 import {
   desktopAccount,
   verifyBridgeAccount,
+  type BridgeAccount,
   type DesktopAccount,
 } from "../src/lib/desktop-bridge";
 import { normalizeSessionSettings, type SessionSettings } from "../src/lib/session-settings";
 
 const run = promisify(execFile);
-const DIR = "/tmp/selkies-preview";
-const BIN = `${DIR}/root/opt/selkies/bin/selkies`;
+// The Selkies package is shared by every desktop; each account gets its own session and home below.
+const ROOT = "/tmp/selkies-preview";
+const BIN = `${ROOT}/root/opt/selkies/bin/selkies`;
+const SESSIONS_DIR = `${ROOT}/sessions`;
+const HOMES_DIR = `${ROOT}/homes`;
 const DEB_URL =
   "https://github.com/selkies-project/selkies/releases/download/2.3.0/selkies-2.3.0-amd64.deb";
-const PORT = 8090;
+// One streaming port per running desktop, and a cap so a crowd cannot exhaust the workspace.
+const BASE_PORT = 8090;
+const MAX_DESKTOPS = 6;
 const AUTH_USER = "desk";
 const DESKTOP_DIR = path.resolve(process.cwd(), "dev/server-desktop");
-const STAGED_DIR = `${DIR}/desktop`;
-const SESSION_ENV_FILE = `${DIR}/session-env`;
 
 type State = {
+  key: string;
   child: ChildProcess;
+  port: number;
+  dir: string;
+  home: string;
+  envFile: string;
   token: string;
   password: string;
   settings: SessionSettings;
@@ -51,8 +62,20 @@ type State = {
   /** The unprivileged account the session and its terminals run as; null when already unprivileged. */
   owner: DesktopAccount | null;
 };
-let state: State | null = null;
-let starting: Promise<void> | null = null;
+// Keyed by the signed-in account, so a person only ever reaches their own desktop.
+const sessions = new Map<string, State>();
+const starting = new Map<string, Promise<void>>();
+let installing: Promise<void> | null = null;
+
+/** A failure the account can read, with the status the bridge answers with. */
+class BridgeError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 // Starting the desktop needs these on PATH: the package is fetched with curl and unpacked with
 // ar/tar, pkill clears a session left behind, and the session itself is XFCE, either fetched with
@@ -82,13 +105,19 @@ function hasBinary(name: string): boolean {
   return binaryPath(name) !== null;
 }
 
-async function install() {
-  if (existsSync(BIN)) return;
-  mkdirSync(DIR, { recursive: true });
-  await run("curl", ["-fsSL", "-o", `${DIR}/selkies.deb`, DEB_URL], { timeout: 180_000 });
-  await run("ar", ["x", "selkies.deb"], { cwd: DIR });
-  mkdirSync(`${DIR}/root`, { recursive: true });
-  await run("tar", ["-xf", "data.tar.xz", "-C", "root"], { cwd: DIR });
+/** One fetch of the streaming package, shared by every desktop that starts at the same time. */
+function install(): Promise<void> {
+  installing ??= (async () => {
+    if (existsSync(BIN)) return;
+    mkdirSync(ROOT, { recursive: true });
+    await run("curl", ["-fsSL", "-o", `${ROOT}/selkies.deb`, DEB_URL], { timeout: 180_000 });
+    await run("ar", ["x", "selkies.deb"], { cwd: ROOT });
+    mkdirSync(`${ROOT}/root`, { recursive: true });
+    await run("tar", ["-xf", "data.tar.xz", "-C", "root"], { cwd: ROOT });
+  })().finally(() => {
+    installing = null;
+  });
+  return installing;
 }
 
 function runningAsRoot(): boolean {
@@ -104,6 +133,11 @@ function desktopOwner(): DesktopAccount | null {
   }
 }
 
+/** The account id as a directory name: fixed-length and safe, whatever the id holds. */
+function accountKey(id: string): string {
+  return createHash("sha256").update(id).digest("hex").slice(0, 16);
+}
+
 function own(target: string, owner: DesktopAccount) {
   chownSync(target, owner.uid, owner.gid);
   for (const entry of readdirSync(target, { withFileTypes: true })) {
@@ -115,27 +149,30 @@ function own(target: string, owner: DesktopAccount) {
 
 // The session runs from a copy: a non-root account cannot read the workspace checkout, and
 // dev/server-desktop stays the source of truth for the session and its theme.
-function stageDesktop(owner: DesktopAccount | null): { session: string; wallpapers: string } {
-  rmSync(STAGED_DIR, { recursive: true, force: true });
-  mkdirSync(`${STAGED_DIR}/wallpapers`, { recursive: true });
+function stageDesktop(
+  dir: string,
+  owner: DesktopAccount | null,
+): { session: string; wallpapers: string } {
+  const staged = `${dir}/desktop`;
+  mkdirSync(`${staged}/wallpapers`, { recursive: true });
   for (const script of ["session.sh", "desktop-theme.sh"]) {
-    copyFileSync(`${DESKTOP_DIR}/${script}`, `${STAGED_DIR}/${script}`);
-    chmodSync(`${STAGED_DIR}/${script}`, 0o755);
+    copyFileSync(`${DESKTOP_DIR}/${script}`, `${staged}/${script}`);
+    chmodSync(`${staged}/${script}`, 0o755);
   }
   for (const name of readdirSync(`${DESKTOP_DIR}/wallpapers`)) {
-    copyFileSync(`${DESKTOP_DIR}/wallpapers/${name}`, `${STAGED_DIR}/wallpapers/${name}`);
+    copyFileSync(`${DESKTOP_DIR}/wallpapers/${name}`, `${staged}/wallpapers/${name}`);
   }
   // The launchers the session puts in its menu and on its taskbar.
-  mkdirSync(`${STAGED_DIR}/apps`, { recursive: true });
+  mkdirSync(`${staged}/apps`, { recursive: true });
   for (const name of readdirSync(`${DESKTOP_DIR}/apps`)) {
-    copyFileSync(`${DESKTOP_DIR}/apps/${name}`, `${STAGED_DIR}/apps/${name}`);
+    copyFileSync(`${DESKTOP_DIR}/apps/${name}`, `${staged}/apps/${name}`);
   }
   // A flavour's own panel layout (panel-tiny11.xml).
   for (const name of readdirSync(DESKTOP_DIR).filter((file) => /^panel-.*\.xml$/.test(file))) {
-    copyFileSync(`${DESKTOP_DIR}/${name}`, `${STAGED_DIR}/${name}`);
+    copyFileSync(`${DESKTOP_DIR}/${name}`, `${staged}/${name}`);
   }
-  if (owner) own(STAGED_DIR, owner);
-  return { session: `${STAGED_DIR}/session.sh`, wallpapers: `${STAGED_DIR}/wallpapers` };
+  if (owner) own(staged, owner);
+  return { session: `${staged}/session.sh`, wallpapers: `${staged}/wallpapers` };
 }
 
 // The desktop gets a small, fixed environment: the dev server's own variables hold backend
@@ -144,6 +181,7 @@ function desktopEnv(
   extra: Record<string, string>,
   apps: string[],
   owner: DesktopAccount | null,
+  home: string,
 ): Record<string, string> {
   const base = process.env["PATH"] ?? "/usr/bin:/bin";
   // Only what programs need to load and draw: the nix loader, fonts, locale and certificates.
@@ -160,7 +198,8 @@ function desktopEnv(
   return {
     ...passthrough,
     PATH: [...apps.map((app) => `${app}/bin`), base].join(":"),
-    HOME: owner?.home ?? process.env["HOME"] ?? "/tmp",
+    // Each account's desktop keeps its own settings, files and launchers in its own home.
+    HOME: home,
     USER: owner?.name ?? process.env["USER"] ?? "user",
     LOGNAME: owner?.name ?? process.env["USER"] ?? "user",
     LANG: "C.UTF-8",
@@ -210,43 +249,49 @@ const APPS = [
   "firefox",
 ] as const;
 const appPaths = new Map<string, string | null>();
-async function fetchApps(): Promise<{ all: string[] }> {
+let fetching: Promise<{ all: string[] }> | null = null;
+function fetchApps(): Promise<{ all: string[] }> {
   // Without nix the session runs the image's own XFCE packages, which are already on PATH.
-  if (!hasBinary("nix")) return { all: [] };
-  for (const app of APPS) {
-    if (appPaths.has(app)) continue;
-    const path = await run("nix", ["build", `nixpkgs#${app}`, "--no-link", "--print-out-paths"], {
-      timeout: 600_000,
-    })
-      .then((out) => out.stdout.trim().split("\n").pop() || null)
-      .catch(() => null);
-    appPaths.set(app, path);
-  }
-  const all = [...appPaths.values()].filter((path): path is string => path !== null);
-  return { all };
+  if (!hasBinary("nix")) return Promise.resolve({ all: [] });
+  fetching ??= (async () => {
+    for (const app of APPS) {
+      if (appPaths.has(app)) continue;
+      const path = await run("nix", ["build", `nixpkgs#${app}`, "--no-link", "--print-out-paths"], {
+        timeout: 600_000,
+      })
+        .then((out) => out.stdout.trim().split("\n").pop() || null)
+        .catch(() => null);
+      appPaths.set(app, path);
+    }
+    const all = [...appPaths.values()].filter((path): path is string => path !== null);
+    return { all };
+  })().finally(() => {
+    fetching = null;
+  });
+  return fetching;
 }
 
-// Opens a terminal window on the running desktop. Its shell gets the session's own display, sound
-// and message bus (written by dev/server-desktop/session.sh), so whatever is typed there runs
-// inside the desktop.
-function openTerminal(): boolean {
+// Opens a terminal window on the running desktop of that account. Its shell gets the session's own
+// display, sound and message bus (written by dev/server-desktop/session.sh), so whatever is typed
+// there runs inside that desktop.
+function openTerminal(key: string): boolean {
   const fromNix = appPaths.get("xfce.xfce4-terminal");
   const term = fromNix ? `${fromNix}/bin/xfce4-terminal` : binaryPath("xfce4-terminal");
-  const current = state;
-  if (!current || !term || !existsSync(SESSION_ENV_FILE)) return false;
+  const current = sessions.get(key);
+  if (!current || !term || !existsSync(current.envFile)) return false;
   const session = Object.fromEntries(
-    readFileSync(SESSION_ENV_FILE, "utf8")
+    readFileSync(current.envFile, "utf8")
       .split("\n")
       .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)] as const)
-      .filter(([key]) =>
-        /^(DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|PULSE_SERVER)$/.test(key),
+      .filter(([name]) =>
+        /^(DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|PULSE_SERVER)$/.test(name),
       ),
   );
   if (!session["DISPLAY"]) return false;
   const apps = [...appPaths.values()].filter((path): path is string => path !== null);
-  const env = desktopEnv(session, apps, current.owner);
+  const env = desktopEnv(session, apps, current.owner, current.home);
   spawn(term, [], {
-    cwd: env["HOME"],
+    cwd: current.home,
     env,
     stdio: "ignore",
     detached: true,
@@ -276,9 +321,9 @@ function transportEnv(
   return out;
 }
 
-function ping(): Promise<boolean> {
+function ping(port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = net.connect(PORT, "127.0.0.1");
+    const socket = net.connect(port, "127.0.0.1");
     socket.once("connect", () => {
       socket.destroy();
       resolve(true);
@@ -287,12 +332,41 @@ function ping(): Promise<boolean> {
   });
 }
 
-async function stop() {
-  state?.child.kill("SIGTERM");
-  state = null;
-  // Also clears a session left behind by an earlier dev-server run.
-  await run("pkill", ["-f", `${DIR}/root`]).catch(() => undefined);
-  for (let i = 0; i < 20 && (await ping()); i++) await new Promise((r) => setTimeout(r, 250));
+// Ports handed out to a desktop that is still starting, so two starts at once never take the same one.
+const reservedPorts = new Set<number>();
+
+/** A streaming port no other desktop holds and nothing else in the workspace listens on. */
+async function freePort(): Promise<number> {
+  const taken = new Set([...sessions.values()].map((current) => current.port));
+  for (let port = BASE_PORT; port < BASE_PORT + MAX_DESKTOPS; port++) {
+    if (taken.has(port) || reservedPorts.has(port)) continue;
+    const free = await new Promise<boolean>((resolve) => {
+      const server = net.createServer();
+      server.once("error", () => resolve(false));
+      server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+    });
+    if (free) {
+      reservedPorts.add(port);
+      return port;
+    }
+  }
+  throw new BridgeError(409, "Every desktop is in use. Stop another one first.");
+}
+
+/** Ends the session and everything it started (X, XFCE, sound, bus) in its own process group. */
+async function stop(key: string) {
+  const current = sessions.get(key);
+  if (!current) return;
+  sessions.delete(key);
+  try {
+    if (current.child.pid !== undefined) process.kill(-current.child.pid, "SIGTERM");
+    else current.child.kill("SIGTERM");
+  } catch {
+    current.child.kill("SIGTERM");
+  }
+  for (let i = 0; i < 20 && (await ping(current.port)); i++) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
 }
 
 // The page that starts the desktop is the one allowed to open its streaming WebSocket: the
@@ -304,69 +378,113 @@ function allowedOrigins(origin: string | undefined): string {
   return list.join(",");
 }
 
-async function start(settings: SessionSettings, turnEnv: Record<string, string>, origin?: string) {
+async function start(
+  key: string,
+  settings: SessionSettings,
+  turnEnv: Record<string, string>,
+  origin?: string,
+) {
+  if (sessions.has(key)) await stop(key);
+  else if (sessions.size >= MAX_DESKTOPS) {
+    throw new BridgeError(409, "Every desktop is in use. Stop another one first.");
+  }
   await install();
-  await stop();
   // The whole session runs as an unprivileged account: root would put a root shell on the workspace.
   const owner = runningAsRoot() ? desktopOwner() : null;
   if (runningAsRoot() && !owner) {
     throw new Error("The desktop needs an unprivileged account to run as");
   }
-  // The session writes its environment file into DIR, so the account owns it.
-  if (owner) chownSync(DIR, owner.uid, owner.gid);
-  const desktop = stageDesktop(owner);
+  const dir = `${SESSIONS_DIR}/${key}`;
+  const home = `${HOMES_DIR}/${key}`;
+  const envFile = `${dir}/session-env`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(home, { recursive: true });
+  // Both belong to the account the session runs as, which writes its settings and its env file.
+  if (owner) {
+    chownSync(dir, owner.uid, owner.gid);
+    chownSync(home, owner.uid, owner.gid);
+  }
+  const desktop = stageDesktop(dir, owner);
   const { all: apps } = await fetchApps();
+  const port = await freePort();
   const token = randomBytes(16).toString("hex");
   const password = randomBytes(18).toString("base64url");
-  const log = openSync(`${DIR}/selkies.log`, "w");
-  rmSync(SESSION_ENV_FILE, { force: true });
-  // "selkies session" brings up the display, sound and message bus, then runs the server's XFCE session on it.
-  const child = spawn(BIN, ["session", "--session", desktop.session], {
-    cwd: DIR,
-    stdio: ["ignore", log, log],
-    ...(owner ? { uid: owner.uid, gid: owner.gid } : {}),
-    env: desktopEnv(
-      {
-        OSBOOT_WALLPAPERS: desktop.wallpapers,
-        SELKIES_PORT: String(PORT),
-        SELKIES_ENABLE_HTTPS: "false",
-        SELKIES_SUBFOLDER: `desktop/${token}`,
-        SELKIES_MANUAL_WIDTH: String(settings.width),
-        SELKIES_MANUAL_HEIGHT: String(settings.height),
-        SELKIES_AUDIO_ENABLED: String(settings.audio),
-        SELKIES_AUDIO_ON_START: String(settings.audio),
-        SELKIES_BASIC_AUTH_USER: AUTH_USER,
-        SELKIES_BASIC_AUTH_PASSWORD: password,
-        SELKIES_ALLOWED_ORIGINS: allowedOrigins(origin),
-        SELKIES_WAYLAND: "false",
-        SELKIES_ENCODER: "h264enc",
-        SELKIES_VIDEO_ON_START: "true",
-        DESKTOP_FLAVOUR: settings.desktop,
-        SESSION_ENV_FILE,
-        ...transportEnv(settings, turnEnv),
-      },
-      apps,
-      owner,
-    ),
-  });
-  const current: State = { child, token, password, settings, cookies: new Map(), owner };
-  state = current;
+  const log = openSync(`${dir}/selkies.log`, "w");
+  // "selkies session" brings up this session's own display, sound and message bus in its runtime
+  // directory, then runs the server's XFCE session on it.
+  const child = spawn(
+    BIN,
+    ["session", "--runtime-dir", `${dir}/run`, "--session", desktop.session],
+    {
+      cwd: dir,
+      stdio: ["ignore", log, log],
+      // Its own process group, so stopping this account's desktop leaves every other one running.
+      detached: true,
+      ...(owner ? { uid: owner.uid, gid: owner.gid } : {}),
+      env: desktopEnv(
+        {
+          OSBOOT_WALLPAPERS: desktop.wallpapers,
+          SELKIES_PORT: String(port),
+          SELKIES_ENABLE_HTTPS: "false",
+          SELKIES_SUBFOLDER: `desktop/${token}`,
+          SELKIES_MANUAL_WIDTH: String(settings.width),
+          SELKIES_MANUAL_HEIGHT: String(settings.height),
+          SELKIES_AUDIO_ENABLED: String(settings.audio),
+          SELKIES_AUDIO_ON_START: String(settings.audio),
+          SELKIES_BASIC_AUTH_USER: AUTH_USER,
+          SELKIES_BASIC_AUTH_PASSWORD: password,
+          SELKIES_ALLOWED_ORIGINS: allowedOrigins(origin),
+          SELKIES_WAYLAND: "false",
+          SELKIES_ENCODER: "h264enc",
+          SELKIES_VIDEO_ON_START: "true",
+          DESKTOP_FLAVOUR: settings.desktop,
+          SESSION_ENV_FILE: envFile,
+          ...transportEnv(settings, turnEnv),
+        },
+        apps,
+        owner,
+        home,
+      ),
+    },
+  );
+  const current: State = {
+    key,
+    child,
+    port,
+    dir,
+    home,
+    envFile,
+    token,
+    password,
+    settings,
+    cookies: new Map(),
+    owner,
+  };
+  sessions.set(key, current);
+  reservedPorts.delete(port);
   child.once("exit", () => {
-    if (state === current) state = null;
+    if (sessions.get(key) === current) sessions.delete(key);
   });
   for (let i = 0; i < 120; i++) {
-    if (state !== current) throw new Error("Selkies stopped while starting");
-    if (await ping()) return;
+    if (sessions.get(key) !== current) throw new Error("Selkies stopped while starting");
+    if (await ping(port)) return;
     await new Promise((r) => setTimeout(r, 500));
   }
-  await stop();
+  await stop(key);
   throw new Error("Selkies did not start in time");
 }
 
-function describeState() {
+function describeState(key: string) {
   if (!runtimeAvailable()) return { available: false };
-  return state
-    ? { available: true, running: true, path: `/desktop/${state.token}/`, settings: state.settings }
+  const current = sessions.get(key);
+  return current
+    ? {
+        available: true,
+        running: true,
+        path: `/desktop/${current.token}/`,
+        settings: current.settings,
+      }
     : { available: true, running: false, path: null, settings: null };
 }
 
@@ -407,8 +525,12 @@ function upstreamHeaders(req: IncomingMessage, current: State) {
   return headers;
 }
 
+/** The desktop whose streaming token the request carries; each account has its own. */
 function sessionFor(url: string | undefined): State | null {
-  return state && url?.startsWith(`/desktop/${state.token}/`) ? state : null;
+  for (const current of sessions.values()) {
+    if (url?.startsWith(`/desktop/${current.token}/`)) return current;
+  }
+  return null;
 }
 
 export function selkiesPreview(): Plugin {
@@ -416,8 +538,8 @@ export function selkiesPreview(): Plugin {
   let supabaseKey = "";
   let turnEnv: Record<string, string> = {};
 
-  // Any signed-in account may control the desktop, whatever its role; there is no admin check.
-  function access(req: IncomingMessage): Promise<"ok" | "signed-out"> {
+  // Any signed-in account may control its own desktop, whatever its role; there is no admin check.
+  function access(req: IncomingMessage): Promise<BridgeAccount | "signed-out"> {
     return verifyBridgeAccount({ supabaseUrl, supabaseKey }, req.headers["authorization"]);
   }
 
@@ -437,36 +559,52 @@ export function selkiesPreview(): Plugin {
       );
     },
     configureServer(server) {
+      // A restarted dev server cannot reach the desktops an earlier one started, so they are cleared.
+      void run("pkill", ["-f", `${ROOT}/root/opt/selkies/bin/selkies`]).catch(() => undefined);
+      rmSync(SESSIONS_DIR, { recursive: true, force: true });
+      sessions.clear();
+      reservedPorts.clear();
+
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? "";
         if (url.startsWith("/desktop-control/")) {
           void (async () => {
-            const allowed = await access(req);
-            if (allowed === "signed-out") return json(res, 401, { error: "Sign in first" });
+            const account = await access(req);
+            if (account === "signed-out") return json(res, 401, { error: "Sign in first" });
+            const key = accountKey(account.id);
             const action = url.slice("/desktop-control/".length).split("?")[0];
-            if (action === "status" && req.method === "GET") return json(res, 200, describeState());
+            if (action === "status" && req.method === "GET")
+              return json(res, 200, describeState(key));
             if (action === "stop" && req.method === "POST") {
-              await stop();
-              return json(res, 200, describeState());
+              await stop(key);
+              return json(res, 200, describeState(key));
             }
             if (action === "terminal" && req.method === "POST") {
-              if (!openTerminal()) return json(res, 409, { error: "The desktop is not running" });
-              return json(res, 200, describeState());
+              if (!openTerminal(key))
+                return json(res, 409, { error: "The desktop is not running" });
+              return json(res, 200, describeState(key));
             }
             if (action === "start" && req.method === "POST") {
               if (!runtimeAvailable())
                 return json(res, 503, { error: "The desktop runtime is not installed here" });
               const settings = normalizeSessionSettings(await readBody(req));
-              starting ??= start(settings, turnEnv, req.headers["origin"]).finally(() => {
-                starting = null;
-              });
-              await starting;
-              return json(res, 200, describeState());
+              let pending = starting.get(key);
+              if (!pending) {
+                pending = start(key, settings, turnEnv, req.headers["origin"]).finally(() => {
+                  starting.delete(key);
+                });
+                starting.set(key, pending);
+              }
+              await pending;
+              return json(res, 200, describeState(key));
             }
             return json(res, 404, { error: "Unknown action" });
           })().catch((error: unknown) => {
             console.error("[selkies-preview]", error);
-            json(res, 500, { error: "The desktop could not be started" });
+            const status = error instanceof BridgeError ? error.status : 500;
+            const message =
+              error instanceof BridgeError ? error.message : "The desktop could not be started";
+            json(res, status, { error: message });
           });
           return;
         }
@@ -480,7 +618,7 @@ export function selkiesPreview(): Plugin {
           const upstream = http.request(
             {
               host: "127.0.0.1",
-              port: PORT,
+              port: current.port,
               path: url,
               method: req.method,
               headers: upstreamHeaders(req, current),
@@ -514,7 +652,7 @@ export function selkiesPreview(): Plugin {
           socket.destroy();
           return;
         }
-        const upstream = net.connect(PORT, "127.0.0.1", () => {
+        const upstream = net.connect(current.port, "127.0.0.1", () => {
           const lines = [`${req.method} ${req.url} HTTP/1.1`];
           for (const [key, value] of Object.entries(upstreamHeaders(req, current))) {
             for (const v of Array.isArray(value) ? value : [value]) lines.push(`${key}: ${v}`);
