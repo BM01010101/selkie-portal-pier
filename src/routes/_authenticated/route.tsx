@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/Wordmark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { getAdminAccess } from "@/lib/admin.functions";
 import { avatarQuery, profileQuery } from "@/lib/profile";
 
 // Everything under this layout needs a signed-in person. The session lives in the browser, so
@@ -26,6 +27,17 @@ function SignedInLayout() {
   const navigate = useNavigate();
   const { data: profile } = useSuspenseQuery(profileQuery(userId));
   const { data: avatar } = useQuery(avatarQuery(profile.avatar_url));
+  // The Admin tab appears for accounts that hold the admin role.
+  const { data: access } = useQuery({
+    queryKey: ["admin", "access"],
+    queryFn: () => getAdminAccess(),
+    staleTime: 60_000,
+  });
+  const navItems: { to: "/session" | "/profile" | "/admin"; label: string }[] = [
+    { to: "/session", label: "Desktop" },
+    { to: "/profile", label: "Profile" },
+  ];
+  if (access?.admin) navItems.push({ to: "/admin", label: "Admin" });
   const name = profile.display_name || email;
 
   async function signOut() {
@@ -43,19 +55,14 @@ function SignedInLayout() {
             <Wordmark />
           </Link>
           <nav className="flex gap-1 text-sm">
-            {(
-              [
-                ["/session", "Desktop"],
-                ["/profile", "Profile"],
-              ] as const
-            ).map(([to, label]) => (
+            {navItems.map((item) => (
               <Link
-                key={to}
-                to={to}
+                key={item.to}
+                to={item.to}
                 className="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
                 activeProps={{ className: "bg-secondary text-foreground" }}
               >
-                {label}
+                {item.label}
               </Link>
             ))}
           </nav>
