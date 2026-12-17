@@ -25,7 +25,7 @@ async function call(action: "status" | "start" | "stop" | "terminal", body?: Ses
   });
   if (!(res.headers.get("content-type") ?? "").includes("application/json")) return { available: false };
   const payload = (await res.json()) as DesktopStatus & { error?: string };
-  // Only accounts the owner made admins may use the desktop.
+  // A 403 means the server refused this account.
   if (res.status === 403) return { available: true, running: false, forbidden: true };
   if (!res.ok) throw new Error(payload.error ?? "The desktop did not respond");
   return payload;

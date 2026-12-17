@@ -1,7 +1,7 @@
 // Dev-server-only plugin: runs the desktop from the owner's desktop server repository (XFCE with the
 // Linux Mint or Tiny 11 look, see dev/server-desktop) inside the workspace, streamed by Selkies.
 // It never ships in the published app. It serves:
-//   /desktop-control/{status,start,stop,terminal}  (signed-in admins only)
+//   /desktop-control/{status,start,stop,terminal}  (signed-in accounts only)
 //   /desktop/<secret token>/...           (HTTP + WebSocket pass-through to Selkies on 127.0.0.1)
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -267,20 +267,13 @@ export function selkiesPreview(): Plugin {
   let supabaseKey = "";
   let turnEnv: Record<string, string> = {};
 
-  // The desktop is a root session on the workspace, so only signed-in admins may control it.
-  async function access(req: IncomingMessage): Promise<"ok" | "signed-out" | "forbidden"> {
+  // The desktop is a root session on the workspace, so every account that controls it must be signed in.
+  async function access(req: IncomingMessage): Promise<"ok" | "signed-out"> {
     const auth = req.headers["authorization"];
     if (!auth?.startsWith("Bearer ") || !supabaseUrl) return "signed-out";
     const headers = { authorization: auth, apikey: supabaseKey, "content-type": "application/json" };
     const who = await fetch(`${supabaseUrl}/auth/v1/user`, { headers }).catch(() => null);
-    if (who?.ok !== true) return "signed-out";
-    const user = (await who.json()) as { id?: string };
-    const role = await fetch(`${supabaseUrl}/rest/v1/rpc/has_role`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ _user_id: user.id, _role: "admin" }),
-    }).catch(() => null);
-    return role?.ok === true && (await role.json()) === true ? "ok" : "forbidden";
+    return who?.ok === true ? "ok" : "signed-out";
   }
 
   return {
@@ -304,7 +297,6 @@ export function selkiesPreview(): Plugin {
           void (async () => {
             const allowed = await access(req);
             if (allowed === "signed-out") return json(res, 401, { error: "Sign in first" });
-            if (allowed === "forbidden") return json(res, 403, { error: "No desktop access", forbidden: true });
             const action = url.slice("/desktop-control/".length).split("?")[0];
             if (action === "status" && req.method === "GET") return json(res, 200, describeState());
             if (action === "stop" && req.method === "POST") {

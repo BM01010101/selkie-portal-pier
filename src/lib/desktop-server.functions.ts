@@ -5,14 +5,9 @@ import { normalizeServerAddress } from "@/lib/desktop-server";
 
 export type DesktopServer = { access: boolean; url: string | null };
 
-/** The desktop server's address, given only to accounts the owner made admins. */
+/** The desktop server's address, given to every signed-in account. */
 export const getDesktopServer = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<DesktopServer> => {
-    const { data, error } = await context.supabase.rpc("has_role", {
-      _user_id: context.userId,
-      _role: "admin",
-    });
-    if (error || data !== true) return { access: false, url: null };
+  .handler(async (): Promise<DesktopServer> => {
     return { access: true, url: normalizeServerAddress(process.env["DESKTOP_SERVER_URL"]) };
   });
