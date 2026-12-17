@@ -63,7 +63,7 @@ export const listAccounts = createServerFn({ method: "GET" })
 /** Admin only: grants or removes the admin role. `user_roles` is writable with the service key. */
 export const setAdminRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z.object({ userId: z.string().uuid(), admin: z.boolean() }).parse(input),
   )
   .handler(async ({ data, context }): Promise<{ admin: boolean }> => {
