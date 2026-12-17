@@ -206,7 +206,7 @@ function SessionPage() {
         )}
         <p className="mt-6 border-t border-border pt-4 font-mono text-xs text-muted-foreground">
           {running
-            ? `Running · ${DESKTOPS.find((d) => d.id === running.settings.desktop)?.label ?? "Linux Mint"} · ${running.settings.width}×${running.settings.height} · audio ${running.settings.audio ? "on" : "off"} · ${running.settings.transport === "webrtc" ? "WebRTC" : "WebSocket"}`
+            ? `Running · ${DESKTOPS.find((d) => d.id === running.settings.desktop)?.label ?? "Tiny 11"} · ${running.settings.width}×${running.settings.height} · audio ${running.settings.audio ? "on" : "off"} · ${running.settings.transport === "webrtc" ? "WebRTC" : "WebSocket"}`
             : unavailable
               ? "Not available here"
               : forbidden

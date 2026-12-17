@@ -24,10 +24,10 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   width: 1920,
   height: 1080,
   transport: "websockets",
-  desktop: "mint",
+  desktop: "tiny11",
 };
 
-/** Anything that is not one of the offered resolutions falls back to 1080p; audio defaults to on, streaming to websockets, the desktop to Linux Mint. */
+/** Anything that is not one of the offered resolutions falls back to 1080p; audio defaults to on, streaming to websockets, the desktop to Tiny 11. */
 export function normalizeSessionSettings(input: unknown): SessionSettings {
   const raw = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   const match = RESOLUTIONS.find((r) => r.width === raw["width"] && r.height === raw["height"]);
@@ -36,7 +36,7 @@ export function normalizeSessionSettings(input: unknown): SessionSettings {
     width: match?.width ?? DEFAULT_SESSION_SETTINGS.width,
     height: match?.height ?? DEFAULT_SESSION_SETTINGS.height,
     transport: raw["transport"] === "webrtc" ? "webrtc" : DEFAULT_SESSION_SETTINGS.transport,
-    desktop: raw["desktop"] === "tiny11" ? "tiny11" : DEFAULT_SESSION_SETTINGS.desktop,
+    desktop: DESKTOPS.find((d) => d.id === raw["desktop"])?.id ?? DEFAULT_SESSION_SETTINGS.desktop,
   };
 }
 

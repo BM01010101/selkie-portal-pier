@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=GeForce NOW
+Comment=Stream your games from the GeForce NOW web app
+Exec=chromium --app=https://play.geforcenow.com/ --start-maximized --no-sandbox --disable-dev-shm-usage
+Icon=geforcenow
+Terminal=false
+Categories=Game;

@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { normalizeSessionSettings } from "@/lib/session-settings";
 
 describe("session settings", () => {
-  it("starts at 1080p with audio on when nothing is chosen", () => {
+  it("starts at 1080p with audio on and Tiny 11 when nothing is chosen", () => {
     expect(normalizeSessionSettings(undefined)).toEqual({
       audio: true,
       width: 1920,
       height: 1080,
       transport: "websockets",
-      desktop: "mint",
+      desktop: "tiny11",
     });
   });
 
@@ -19,7 +19,7 @@ describe("session settings", () => {
       width: 1280,
       height: 720,
       transport: "websockets",
-      desktop: "mint",
+      desktop: "tiny11",
     });
   });
 
@@ -29,7 +29,7 @@ describe("session settings", () => {
       width: 1920,
       height: 1080,
       transport: "websockets",
-      desktop: "mint",
+      desktop: "tiny11",
     });
   });
 
@@ -38,8 +38,8 @@ describe("session settings", () => {
     expect(normalizeSessionSettings({ transport: "carrier-pigeon" }).transport).toBe("websockets");
   });
 
-  it("keeps Tiny 11 when chosen and falls back to Linux Mint for any other desktop", () => {
-    expect(normalizeSessionSettings({ desktop: "tiny11" }).desktop).toBe("tiny11");
-    expect(normalizeSessionSettings({ desktop: "windows" }).desktop).toBe("mint");
+  it("keeps Linux Mint when chosen and falls back to Tiny 11 for any other desktop", () => {
+    expect(normalizeSessionSettings({ desktop: "mint" }).desktop).toBe("mint");
+    expect(normalizeSessionSettings({ desktop: "windows" }).desktop).toBe("tiny11");
   });
 });

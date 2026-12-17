@@ -125,6 +125,15 @@ function stageDesktop(owner: DesktopAccount | null): { session: string; wallpape
   for (const name of readdirSync(`${DESKTOP_DIR}/wallpapers`)) {
     copyFileSync(`${DESKTOP_DIR}/wallpapers/${name}`, `${STAGED_DIR}/wallpapers/${name}`);
   }
+  // The launchers the session puts in its menu and on its taskbar.
+  mkdirSync(`${STAGED_DIR}/apps`, { recursive: true });
+  for (const name of readdirSync(`${DESKTOP_DIR}/apps`)) {
+    copyFileSync(`${DESKTOP_DIR}/apps/${name}`, `${STAGED_DIR}/apps/${name}`);
+  }
+  // A flavour's own panel layout (panel-tiny11.xml).
+  for (const name of readdirSync(DESKTOP_DIR).filter((file) => /^panel-.*\.xml$/.test(file))) {
+    copyFileSync(`${DESKTOP_DIR}/${name}`, `${STAGED_DIR}/${name}`);
+  }
   if (owner) own(STAGED_DIR, owner);
   return { session: `${STAGED_DIR}/session.sh`, wallpapers: `${STAGED_DIR}/wallpapers` };
 }
