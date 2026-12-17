@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "17.1"
+    PostgrestVersion: "17.2"
   }
   public: {
     Tables: {
@@ -85,6 +85,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "user"

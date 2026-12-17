@@ -272,15 +272,14 @@ export function selkiesPreview(): Plugin {
     const auth = req.headers["authorization"];
     if (!auth?.startsWith("Bearer ") || !supabaseUrl) return "signed-out";
     const headers = { authorization: auth, apikey: supabaseKey, "content-type": "application/json" };
-    const who = await fetch(`${supabaseUrl}/auth/v1/user`, { headers }).catch(() => null);
-    if (who?.ok !== true) return "signed-out";
-    const user = (await who.json()) as { id?: string };
-    const role = await fetch(`${supabaseUrl}/rest/v1/rpc/has_role`, {
+    // is_admin answers for the token's own account (via has_role); the backend checks the token.
+    const role = await fetch(`${supabaseUrl}/rest/v1/rpc/is_admin`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ _user_id: user.id, _role: "admin" }),
+      body: "{}",
     }).catch(() => null);
-    return role?.ok === true && (await role.json()) === true ? "ok" : "forbidden";
+    if (role?.ok !== true) return "signed-out";
+    return (await role.json()) === true ? "ok" : "forbidden";
   }
 
   return {

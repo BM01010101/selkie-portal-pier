@@ -15,6 +15,13 @@
       "when": 1797424685342,
       "tag": "0001_session_desktop_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797509043999,
+      "tag": "0002_accounts_from_new_sign_in",
+      "breakpoints": true
     }
   ]
 }
