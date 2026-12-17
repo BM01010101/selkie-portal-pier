@@ -55,23 +55,31 @@ let state: State | null = null;
 let starting: Promise<void> | null = null;
 
 // Starting the desktop needs these on PATH: the package is fetched with curl and unpacked with
-// ar/tar, nix provides the XFCE apps, and pkill clears a session left behind. Where they are
-// missing (a plain Node image), the bridge reports the desktop as unavailable instead of failing.
-const RUNTIME_BINARIES = ["curl", "ar", "tar", "pkill", "nix"];
+// ar/tar, pkill clears a session left behind, and the session itself is XFCE, either fetched with
+// nix or installed in the image. Where they are missing (a plain Node image), the bridge reports
+// the desktop as unavailable instead of failing.
+const RUNTIME_BINARIES = ["curl", "ar", "tar", "pkill"];
 function runtimeAvailable(): boolean {
   // Root cannot run the desktop, and without an unprivileged account there is nothing to drop to.
   if (runningAsRoot() && desktopOwner() === null) return false;
-  const dirs = (process.env["PATH"] ?? "/usr/bin:/bin").split(":");
-  return RUNTIME_BINARIES.every((name) =>
-    dirs.some((dir) => {
-      try {
-        accessSync(path.join(dir, name), constants.X_OK);
-        return true;
-      } catch {
-        return false;
-      }
-    }),
-  );
+  return RUNTIME_BINARIES.every(hasBinary) && (hasBinary("nix") || hasBinary("xfce4-session"));
+}
+
+function binaryPath(name: string): string | null {
+  for (const dir of (process.env["PATH"] ?? "/usr/bin:/bin").split(":")) {
+    const full = path.join(dir, name);
+    try {
+      accessSync(full, constants.X_OK);
+      return full;
+    } catch {
+      // keep looking
+    }
+  }
+  return null;
+}
+
+function hasBinary(name: string): boolean {
+  return binaryPath(name) !== null;
 }
 
 async function install() {
@@ -194,6 +202,8 @@ const APPS = [
 ] as const;
 const appPaths = new Map<string, string | null>();
 async function fetchApps(): Promise<{ all: string[] }> {
+  // Without nix the session runs the image's own XFCE packages, which are already on PATH.
+  if (!hasBinary("nix")) return { all: [] };
   for (const app of APPS) {
     if (appPaths.has(app)) continue;
     const path = await run("nix", ["build", `nixpkgs#${app}`, "--no-link", "--print-out-paths"], {
@@ -211,7 +221,8 @@ async function fetchApps(): Promise<{ all: string[] }> {
 // and message bus (written by dev/server-desktop/session.sh), so whatever is typed there runs
 // inside the desktop.
 function openTerminal(): boolean {
-  const term = appPaths.get("xfce.xfce4-terminal");
+  const fromNix = appPaths.get("xfce.xfce4-terminal");
+  const term = fromNix ? `${fromNix}/bin/xfce4-terminal` : binaryPath("xfce4-terminal");
   const current = state;
   if (!current || !term || !existsSync(SESSION_ENV_FILE)) return false;
   const session = Object.fromEntries(
@@ -225,7 +236,7 @@ function openTerminal(): boolean {
   if (!session["DISPLAY"]) return false;
   const apps = [...appPaths.values()].filter((path): path is string => path !== null);
   const env = desktopEnv(session, apps, current.owner);
-  spawn(`${term}/bin/xfce4-terminal`, [], {
+  spawn(term, [], {
     cwd: env["HOME"],
     env,
     stdio: "ignore",
@@ -275,7 +286,16 @@ async function stop() {
   for (let i = 0; i < 20 && (await ping()); i++) await new Promise((r) => setTimeout(r, 250));
 }
 
-async function start(settings: SessionSettings, turnEnv: Record<string, string>) {
+// The page that starts the desktop is the one allowed to open its streaming WebSocket: the
+// preview host is not known ahead of time, and a wildcard would drop Selkies' cross-site guard.
+function allowedOrigins(origin: string | undefined): string {
+  const list: string[] = [];
+  if (origin && /^https?:\/\/[^\s,]+$/.test(origin)) list.push(origin);
+  list.push("http://localhost:3000", "http://127.0.0.1:3000");
+  return list.join(",");
+}
+
+async function start(settings: SessionSettings, turnEnv: Record<string, string>, origin?: string) {
   await install();
   await stop();
   // The whole session runs as an unprivileged account: root would put a root shell on the workspace.
@@ -308,6 +328,7 @@ async function start(settings: SessionSettings, turnEnv: Record<string, string>)
         SELKIES_AUDIO_ON_START: String(settings.audio),
         SELKIES_BASIC_AUTH_USER: AUTH_USER,
         SELKIES_BASIC_AUTH_PASSWORD: password,
+        SELKIES_ALLOWED_ORIGINS: allowedOrigins(origin),
         SELKIES_WAYLAND: "false",
         SELKIES_ENCODER: "h264enc",
         SELKIES_VIDEO_ON_START: "true",
@@ -427,7 +448,7 @@ export function selkiesPreview(): Plugin {
               if (!runtimeAvailable())
                 return json(res, 503, { error: "The desktop runtime is not installed here" });
               const settings = normalizeSessionSettings(await readBody(req));
-              starting ??= start(settings, turnEnv).finally(() => {
+              starting ??= start(settings, turnEnv, req.headers["origin"]).finally(() => {
                 starting = null;
               });
               await starting;
