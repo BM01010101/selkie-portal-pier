@@ -5,7 +5,7 @@
 //   /desktop/<secret token>/...           (HTTP + WebSocket pass-through to Selkies on 127.0.0.1)
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import net from "node:net";
 import path from "node:path";
@@ -33,6 +33,24 @@ type State = {
 };
 let state: State | null = null;
 let starting: Promise<void> | null = null;
+
+// Starting the desktop needs these on PATH: the package is fetched with curl and unpacked with
+// ar/tar, nix provides the XFCE apps, and pkill clears a session left behind. Where they are
+// missing (a plain Node image), the bridge reports the desktop as unavailable instead of failing.
+const RUNTIME_BINARIES = ["curl", "ar", "tar", "pkill", "nix"];
+function runtimeAvailable(): boolean {
+  const dirs = (process.env["PATH"] ?? "/usr/bin:/bin").split(":");
+  return RUNTIME_BINARIES.every((name) =>
+    dirs.some((dir) => {
+      try {
+        accessSync(path.join(dir, name), constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+  );
+}
 
 async function install() {
   if (existsSync(BIN)) return;
@@ -216,6 +234,7 @@ async function start(settings: SessionSettings, turnEnv: Record<string, string>)
 }
 
 function describeState() {
+  if (!runtimeAvailable()) return { available: false };
   return state
     ? { available: true, running: true, path: `/desktop/${state.token}/`, settings: state.settings }
     : { available: true, running: false, path: null, settings: null };
@@ -308,6 +327,7 @@ export function selkiesPreview(): Plugin {
               return json(res, 200, describeState());
             }
             if (action === "start" && req.method === "POST") {
+              if (!runtimeAvailable()) return json(res, 503, { error: "The desktop runtime is not installed here" });
               const settings = normalizeSessionSettings(await readBody(req));
               starting ??= start(settings, turnEnv).finally(() => {
                 starting = null;
