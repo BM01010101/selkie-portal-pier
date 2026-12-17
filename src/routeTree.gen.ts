@@ -80,12 +80,9 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/admin' | '/profile' | '/session'
+  fullPaths: '/' | '/auth' | '/admin' | '/profile' | '/session' | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/admin' | '/profile' | '/session'
-  fullPaths: '/' | '/auth' | '/profile' | '/session' | '/api/auth/$'
-  fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/profile' | '/session' | '/api/auth/$'
+  to: '/' | '/auth' | '/admin' | '/profile' | '/session' | '/api/auth/$'
   id:
     | '__root__'
     | '/'

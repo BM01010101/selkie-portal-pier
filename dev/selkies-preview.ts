@@ -606,19 +606,6 @@ export function selkiesPreview(): Plugin {
   // Any signed-in account may control its own desktop, whatever its role; there is no admin check.
   function access(req: IncomingMessage): Promise<BridgeAccount | "signed-out"> {
     return verifyBridgeAccount({ supabaseUrl, supabaseKey }, req.headers["authorization"]);
-  // The desktop is a root session on the workspace, so only signed-in admins may control it.
-  async function access(req: IncomingMessage): Promise<"ok" | "signed-out" | "forbidden"> {
-    const auth = req.headers["authorization"];
-    if (!auth?.startsWith("Bearer ") || !supabaseUrl) return "signed-out";
-    const headers = { authorization: auth, apikey: supabaseKey, "content-type": "application/json" };
-    // is_admin answers for the token's own account (via has_role); the backend checks the token.
-    const role = await fetch(`${supabaseUrl}/rest/v1/rpc/is_admin`, {
-      method: "POST",
-      headers,
-      body: "{}",
-    }).catch(() => null);
-    if (role?.ok !== true) return "signed-out";
-    return (await role.json()) === true ? "ok" : "forbidden";
   }
 
   return {
