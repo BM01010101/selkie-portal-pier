@@ -26,11 +26,7 @@ describe("desktop bridge access", () => {
   it("lets a signed-in account without an admin role in", async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
-      json: async () => ({
-        id: "8b0f",
-        email: "sam@example.com",
-        app_metadata: { app_role: "user" },
-      }),
+      json: async () => [{ id: "8b0f" }],
     }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -39,7 +35,7 @@ describe("desktop bridge access", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://project.supabase.co/auth/v1/user",
+      "https://project.supabase.co/rest/v1/profiles?select=id&limit=2",
       expect.objectContaining({
         headers: expect.objectContaining({ authorization: "Bearer session-token" }),
       }),
@@ -50,7 +46,7 @@ describe("desktop bridge access", () => {
     const ids = ["8b0f", "2c71"];
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => ({ id: ids.shift() }) })),
+      vi.fn(async () => ({ ok: true, json: async () => [{ id: ids.shift() }] })),
     );
 
     await expect(verifyBridgeAccount(bridge, "Bearer one")).resolves.toEqual({ id: "8b0f" });
@@ -60,10 +56,21 @@ describe("desktop bridge access", () => {
   it("refuses a token whose account has no id", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({ ok: true, json: async () => ({}) })),
+      vi.fn(async () => ({ ok: true, json: async () => [{}] })),
     );
 
     await expect(verifyBridgeAccount(bridge, "Bearer session-token")).resolves.toBe("signed-out");
+  });
+
+  it("refuses a token that reads no profile, or more than its own", async () => {
+    const rows = [[], [{ id: "8b0f" }, { id: "2c71" }]];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => rows.shift() })),
+    );
+
+    await expect(verifyBridgeAccount(bridge, "Bearer no-profile")).resolves.toBe("signed-out");
+    await expect(verifyBridgeAccount(bridge, "Bearer two-rows")).resolves.toBe("signed-out");
   });
 
   it("refuses a request that carries no bearer token", async () => {

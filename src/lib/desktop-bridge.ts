@@ -13,12 +13,16 @@ export async function verifyBridgeAccount(
   authorization: string | undefined,
 ): Promise<BridgeAccount | "signed-out"> {
   if (!authorization?.startsWith("Bearer ") || auth.supabaseUrl === "") return "signed-out";
-  const who = await fetch(`${auth.supabaseUrl}/auth/v1/user`, {
+  // The backend checks the token and returns only the caller's own profile row, whose id is the
+  // account id. Anything but exactly one row is refused, so a wider read rule could never let
+  // one account in as another.
+  const who = await fetch(`${auth.supabaseUrl}/rest/v1/profiles?select=id&limit=2`, {
     headers: { authorization, apikey: auth.supabaseKey, "content-type": "application/json" },
   }).catch(() => null);
   if (who?.ok !== true) return "signed-out";
-  const body = (await who.json().catch(() => null)) as { id?: unknown } | null;
-  const id = typeof body?.id === "string" ? body.id.trim() : "";
+  const rows = (await who.json().catch(() => null)) as { id?: unknown }[] | null;
+  if (!Array.isArray(rows) || rows.length !== 1) return "signed-out";
+  const id = typeof rows[0]?.id === "string" ? rows[0].id.trim() : "";
   return id === "" ? "signed-out" : { id };
 }
 

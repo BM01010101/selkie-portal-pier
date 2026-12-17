@@ -45,6 +45,39 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
   };
 }
 
+const lovableAuthModules = import.meta.glob('/src/integrations/lovable-client.ts');
+const lovableAuthPresent = Boolean(lovableAuthModules['/src/integrations/lovable-client.ts']);
+const authFactoryModules = import.meta.glob('/src/integrations/supabase/auth-factory.ts');
+const loadAuthFactory = authFactoryModules['/src/integrations/supabase/auth-factory.ts'];
+const useLovableAuth = lovableAuthPresent && loadAuthFactory !== undefined;
+
+async function cloudAccessToken(): Promise<string | null> {
+  if (loadAuthFactory === undefined) return null;
+  const factory = (await loadAuthFactory()) as {
+    getCloudAccessToken(): Promise<string | null>;
+  };
+  return factory.getCloudAccessToken();
+}
+
+async function realtimeAccessToken(): Promise<string | null> {
+  if (loadAuthFactory === undefined) return null;
+  const factory = (await loadAuthFactory()) as {
+    getRealtimeAccessToken(): Promise<string | null>;
+  };
+  return factory.getRealtimeAccessToken();
+}
+
+// Loaded eagerly so the Realtime hooks are in place before the first channel joins.
+const realtimeAuthModules = import.meta.glob('/src/integrations/supabase/realtime-auth.ts', { eager: true });
+const realtimeAuth = realtimeAuthModules['/src/integrations/supabase/realtime-auth.ts'] as
+  | {
+      attachLovableRealtimeAuth(
+        client: { realtime: ReturnType<typeof createClient>['realtime'] },
+        supabaseUrl: string,
+        lovableAccessToken: () => Promise<string | null>,
+      ): void;
+    }
+  | undefined;
 
 function createSupabaseClient() {
   // Use import.meta.env for client-side (Vite build-time replacement)
@@ -66,12 +99,19 @@ function createSupabaseClient() {
     global: {
       fetch: createSupabaseFetch(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY),
     },
-    auth: {
-      storage: brokeredPreviewStorage(),
-      persistSession: true,
-      autoRefreshToken: true,
-    },
+    ...(useLovableAuth
+      ? {
+          accessToken: async () => cloudAccessToken(),
+        }
+      : {
+          auth: {
+            storage: brokeredPreviewStorage(),
+            persistSession: true,
+            autoRefreshToken: true,
+          },
+        }),
   });
+  if (useLovableAuth) realtimeAuth?.attachLovableRealtimeAuth(client, SUPABASE_URL, realtimeAccessToken);
   return client;
 }
 

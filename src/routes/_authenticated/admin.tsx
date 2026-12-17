@@ -77,8 +77,7 @@ function AdminPage() {
             <div className="p-6">
               <h2 className="font-medium">The accounts could not be loaded</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Reading every account needs the app's service role key. Add or replace it on the
-                Secrets page, then reload this page.
+                The list of accounts did not load. Reload this page to try again.
               </p>
               <p className="mt-2 text-xs text-muted-foreground">
                 {accounts.error instanceof Error ? accounts.error.message : "Unknown error"}

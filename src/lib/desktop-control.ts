@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { getAuth } from "@/integrations/supabase/auth-factory";
 import type { SessionSettings } from "@/lib/session-settings";
 
 // Talks to the preview-only desktop bridge (dev/selkies-preview.ts). It does not exist in the
@@ -15,7 +15,7 @@ export function runningDesktop(status: DesktopStatus | undefined): RunningDeskto
 }
 
 async function call(action: "status" | "start" | "stop" | "terminal", body?: SessionSettings): Promise<DesktopStatus> {
-  const { data } = await supabase.auth.getSession();
+  const { data } = await (await getAuth()).getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("Sign in first");
   const res = await fetch(`/desktop-control/${action}`, {
