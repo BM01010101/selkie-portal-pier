@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { IdentityServiceClient } from "@lovableapis/identity";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -23,6 +24,18 @@ export const getAdminAccess = createServerFn({ method: "GET" })
     return { admin: data === true };
   });
 
+/** Every account of the app, page by page. */
+async function listEveryUser(identity: IdentityServiceClient) {
+  const all = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await identity.listUsers({ pageSize: 100, ...(pageToken ? { pageToken } : {}) });
+    all.push(...(page.users ?? []));
+    pageToken = page.nextPageToken || undefined;
+  } while (pageToken);
+  return all;
+}
+
 /** Admin only: every account with its roles, read through the service-role client. */
 export const listAccounts = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -35,12 +48,13 @@ export const listAccounts = createServerFn({ method: "GET" })
     if (!role.data) throw new Error("Admin access is required.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { getIdentity } = await import("@/lib/identity.server");
+    const { timestampDate } = await import("@lovableapis/identity");
     const [users, profiles, roles] = await Promise.all([
-      supabaseAdmin.auth.admin.listUsers({ perPage: 200 }),
+      listEveryUser(getIdentity()),
       supabaseAdmin.from("profiles").select("id,display_name"),
       supabaseAdmin.from("user_roles").select("user_id,role"),
     ]);
-    if (users.error) throw users.error;
     if (profiles.error) throw profiles.error;
     if (roles.error) throw roles.error;
 
@@ -49,13 +63,13 @@ export const listAccounts = createServerFn({ method: "GET" })
       (roles.data ?? []).filter((row) => row.role === "admin").map((row) => row.user_id),
     );
 
-    return (users.data.users ?? [])
+    return users
       .map((user) => ({
         id: user.id,
         email: user.email ?? "",
-        displayName: names.get(user.id) || user.email?.split("@")[0] || "Account",
+        displayName: names.get(user.id) || user.displayName || user.email?.split("@")[0] || "Account",
         isAdmin: admins.has(user.id),
-        createdAt: user.created_at ?? null,
+        createdAt: user.createTime ? timestampDate(user.createTime).toISOString() : null,
       }))
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
   });

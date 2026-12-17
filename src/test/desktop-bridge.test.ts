@@ -39,7 +39,7 @@ describe("desktop bridge access", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://project.supabase.co/auth/v1/user",
+      "https://project.supabase.co/rest/v1/profiles?select=id&limit=2",
       expect.objectContaining({
         headers: expect.objectContaining({ authorization: "Bearer session-token" }),
       }),
