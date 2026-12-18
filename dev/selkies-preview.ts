@@ -497,6 +497,11 @@ async function start(
           SELKIES_MANUAL_HEIGHT: String(settings.height),
           SELKIES_AUDIO_ENABLED: String(settings.audio),
           SELKIES_AUDIO_ON_START: String(settings.audio),
+          // Without this the session's only capture device is a null sink's monitor, so calls carry
+          // silence. Selkies forwards the browser's own microphone into a virtual source, and asks
+          // for the device as soon as the desktop connects, so apps in the session list it.
+          SELKIES_MICROPHONE_ENABLED: "true",
+          SELKIES_MICROPHONE_ON_START: "true",
           SELKIES_BASIC_AUTH_USER: AUTH_USER,
           SELKIES_BASIC_AUTH_PASSWORD: password,
           SELKIES_ALLOWED_ORIGINS: allowedOrigins(origin),
