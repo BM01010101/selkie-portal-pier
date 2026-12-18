@@ -1,12 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
-import type { IdentityServiceClient } from "@lovableapis/identity";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export type AdminAccount = {
   id: string;
-  email: string;
   displayName: string;
   isAdmin: boolean;
   createdAt: string | null;
@@ -24,19 +22,11 @@ export const getAdminAccess = createServerFn({ method: "GET" })
     return { admin: data === true };
   });
 
-/** Every account of the app, page by page. */
-async function listEveryUser(identity: IdentityServiceClient) {
-  const all = [];
-  let pageToken: string | undefined;
-  do {
-    const page = await identity.listUsers({ pageSize: 100, ...(pageToken ? { pageToken } : {}) });
-    all.push(...(page.users ?? []));
-    pageToken = page.nextPageToken || undefined;
-  } while (pageToken);
-  return all;
-}
-
-/** Admin only: every account with its roles, read through the service-role client. */
+/**
+ * Admin only: every account with its roles, read through the service-role client.
+ * Accounts are the app's own `profiles` rows — the sign-in hook creates one per account —
+ * so the list needs no external identity service credentials.
+ */
 export const listAccounts = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<AdminAccount[]> => {
@@ -48,33 +38,24 @@ export const listAccounts = createServerFn({ method: "GET" })
     if (!role.data) throw new Error("Admin access is required.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { getIdentity } = await import("@/lib/identity.server");
-    const { timestampDate } = await import("@lovableapis/identity");
-    const [users, profiles, roles] = await Promise.all([
-      listEveryUser(getIdentity()),
-      supabaseAdmin.from("profiles").select("id,display_name"),
+    const [profiles, roles] = await Promise.all([
+      supabaseAdmin.from("profiles").select("id,display_name,created_at"),
       supabaseAdmin.from("user_roles").select("user_id,role"),
     ]);
     if (profiles.error) throw profiles.error;
     if (roles.error) throw roles.error;
 
-    const names = new Map((profiles.data ?? []).map((row) => [row.id, row.display_name]));
     const admins = new Set(
       (roles.data ?? []).filter((row) => row.role === "admin").map((row) => row.user_id),
     );
 
-    return users
-      .map((user) => {
-        // The account id is the last part of its resource name (tenants/…/users/<id>).
-        const id = user.name.split("/").pop() ?? "";
-        return {
-          id,
-          email: user.email ?? "",
-          displayName: names.get(id) || user.displayName || user.email?.split("@")[0] || "Account",
-          isAdmin: admins.has(id),
-          createdAt: user.createTime ? timestampDate(user.createTime).toISOString() : null,
-        };
-      })
+    return (profiles.data ?? [])
+      .map((row) => ({
+        id: row.id,
+        displayName: row.display_name || "Account",
+        isAdmin: admins.has(row.id),
+        createdAt: row.created_at ?? null,
+      }))
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
   });
 

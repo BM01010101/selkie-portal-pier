@@ -101,7 +101,16 @@ function AdminPage() {
                         {account.displayName}
                         {account.isAdmin ? <Badge variant="secondary">Admin</Badge> : null}
                       </p>
-                      <p className="truncate text-xs text-muted-foreground">{account.email}</p>
+                      {account.createdAt ? (
+                        <p className="truncate text-xs text-muted-foreground">
+                          First signed in{" "}
+                          {new Date(account.createdAt).toLocaleDateString(undefined, {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   {account.isAdmin ? (
