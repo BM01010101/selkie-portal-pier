@@ -185,6 +185,11 @@ function accountOwner(key: string, home: string): DesktopAccount | null {
 /** One account's home: created once, private to that account, never cleared by a restart. */
 function ensureHome(key: string, owner: DesktopAccount | null): string {
   const home = desktopHomePath(HOMES_DIR, key);
+  // The folder that holds every home must let each desktop's account step through to its own
+  // home (but not list the others): created private to root, the desktop could not write its
+  // settings and came up as a black screen.
+  mkdirSync(HOMES_DIR, { recursive: true });
+  chmodSync(HOMES_DIR, 0o711);
   mkdirSync(home, { recursive: true, mode: 0o700 });
   chmodSync(home, 0o700);
   if (owner) chownSync(home, owner.uid, owner.gid);
