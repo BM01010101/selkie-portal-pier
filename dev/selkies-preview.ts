@@ -502,11 +502,20 @@ async function start(
           SELKIES_MANUAL_HEIGHT: String(settings.height),
           SELKIES_AUDIO_ENABLED: String(settings.audio),
           SELKIES_AUDIO_ON_START: String(settings.audio),
+          // Without this the session's only capture device is a null sink's monitor, so calls carry
+          // silence. Selkies forwards the browser's own microphone into a virtual source, and asks
+          // for the device as soon as the desktop connects, so apps in the session list it.
+          SELKIES_MICROPHONE_ENABLED: "true",
+          SELKIES_MICROPHONE_ON_START: "true",
           SELKIES_BASIC_AUTH_USER: AUTH_USER,
           SELKIES_BASIC_AUTH_PASSWORD: password,
           SELKIES_ALLOWED_ORIGINS: allowedOrigins(origin),
           SELKIES_WAYLAND: "false",
           SELKIES_ENCODER: "h264enc",
+          // The desktop encodes in software on the workspace's few shared cores, so it opens at
+          // 30 fps instead of coding frames nobody sees; the client's video menu can still raise
+          // it to 60. Fewer encoded frames means the picture keeps up under load.
+          SELKIES_FRAMERATE: "30,8-60",
           SELKIES_VIDEO_ON_START: "true",
           DESKTOP_FLAVOUR: settings.desktop,
           SESSION_ENV_FILE: envFile,
@@ -724,7 +733,12 @@ export function selkiesPreview(): Plugin {
           socket.destroy();
           return;
         }
+        // This socket carries input events (mouse moves, keystrokes) as tiny frames, so Nagle's
+        // algorithm would hold each one back by up to 40 ms; the desktop feels immediate only when
+        // both hops send them straight away.
+        socket.setNoDelay(true);
         const upstream = net.connect(current.port, "127.0.0.1", () => {
+          upstream.setNoDelay(true);
           const lines = [`${req.method} ${req.url} HTTP/1.1`];
           for (const [key, value] of Object.entries(upstreamHeaders(req, current))) {
             for (const v of Array.isArray(value) ? value : [value]) lines.push(`${key}: ${v}`);

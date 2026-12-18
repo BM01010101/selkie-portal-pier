@@ -40,6 +40,8 @@ function AdminPage() {
     queryKey: ACCOUNTS_KEY,
     queryFn: () => listAccounts(),
     enabled: access.data?.admin === true,
+    // Two service-role reads per load; a focus change should not repeat them.
+    staleTime: 30_000,
     retry: false,
   });
 
@@ -101,7 +103,16 @@ function AdminPage() {
                         {account.displayName}
                         {account.isAdmin ? <Badge variant="secondary">Admin</Badge> : null}
                       </p>
-                      <p className="truncate text-xs text-muted-foreground">{account.email}</p>
+                      {account.createdAt ? (
+                        <p className="truncate text-xs text-muted-foreground">
+                          First signed in{" "}
+                          {new Date(account.createdAt).toLocaleDateString(undefined, {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   {account.isAdmin ? (

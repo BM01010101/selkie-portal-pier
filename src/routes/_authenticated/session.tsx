@@ -34,7 +34,13 @@ function SessionPage() {
   const { userId } = layout.useRouteContext();
   const queryClient = useQueryClient();
   const { data: profile } = useSuspenseQuery(profileQuery(userId));
-  const { data: status } = useQuery({ queryKey: STATUS_KEY, queryFn: getDesktopStatus });
+  // Checking the status verifies the token against the backend, so it is not repeated every time
+  // the tab regains focus; starting and stopping write the fresh status into the cache.
+  const { data: status } = useQuery({
+    queryKey: STATUS_KEY,
+    queryFn: getDesktopStatus,
+    staleTime: 15_000,
+  });
   const fetchServer = useServerFn(getDesktopServer);
   const { data: server } = useQuery({ queryKey: ["desktop-server"], queryFn: () => fetchServer() });
 
