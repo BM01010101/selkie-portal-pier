@@ -507,6 +507,10 @@ async function start(
           SELKIES_ALLOWED_ORIGINS: allowedOrigins(origin),
           SELKIES_WAYLAND: "false",
           SELKIES_ENCODER: "h264enc",
+          // The desktop encodes in software on the workspace's few shared cores, so it opens at
+          // 30 fps instead of coding frames nobody sees; the client's video menu can still raise
+          // it to 60. Fewer encoded frames means the picture keeps up under load.
+          SELKIES_FRAMERATE: "30,8-60",
           SELKIES_VIDEO_ON_START: "true",
           DESKTOP_FLAVOUR: settings.desktop,
           SESSION_ENV_FILE: envFile,
@@ -724,7 +728,12 @@ export function selkiesPreview(): Plugin {
           socket.destroy();
           return;
         }
+        // This socket carries input events (mouse moves, keystrokes) as tiny frames, so Nagle's
+        // algorithm would hold each one back by up to 40 ms; the desktop feels immediate only when
+        // both hops send them straight away.
+        socket.setNoDelay(true);
         const upstream = net.connect(current.port, "127.0.0.1", () => {
+          upstream.setNoDelay(true);
           const lines = [`${req.method} ${req.url} HTTP/1.1`];
           for (const [key, value] of Object.entries(upstreamHeaders(req, current))) {
             for (const v of Array.isArray(value) ? value : [value]) lines.push(`${key}: ${v}`);

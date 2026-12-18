@@ -7,6 +7,9 @@ const COLUMNS = "id, display_name, avatar_url, session_audio, session_width, ses
 export const profileQuery = (userId: string) =>
   queryOptions({
     queryKey: ["profile", userId],
+    // The layout and every page read this row; a short lifetime keeps a focus change from asking
+    // the database again, while each saved setting still invalidates it explicitly.
+    staleTime: 60_000,
     queryFn: async () => {
       const found = await supabase.from("profiles").select(COLUMNS).eq("id", userId).maybeSingle();
       if (found.error) throw found.error;

@@ -40,6 +40,8 @@ function AdminPage() {
     queryKey: ACCOUNTS_KEY,
     queryFn: () => listAccounts(),
     enabled: access.data?.admin === true,
+    // Two service-role reads per load; a focus change should not repeat them.
+    staleTime: 30_000,
     retry: false,
   });
 
