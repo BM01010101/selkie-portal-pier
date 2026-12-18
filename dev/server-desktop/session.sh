@@ -53,6 +53,25 @@ fi
 # The preview bridge reads these to open programs inside this session.
 env | grep -E '^(DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|PULSE_SERVER)=' > "$SESSION_ENV_FILE"
 
+# Selkies mixes the forwarded microphone through two silent sinks, so every input an app lists is
+# named after them ("Monitor of Null Output") and a call cannot tell the microphone apart. Publish
+# the forwarded microphone under its own name and make it the default input. Selkies starts
+# forwarding only once a browser connects, so this keeps checking while the session runs; a sound
+# server restarted with it takes the source along, and it is added again.
+(
+    while :; do
+        sources=$(pactl list short sources 2>/dev/null | awk '{ print $2 }')
+        if echo "$sources" | grep -qx input.monitor; then
+            if ! echo "$sources" | grep -qx Microphone; then
+                pactl load-module module-virtual-source source_name=Microphone master=input.monitor \
+                    source_properties=device.description=Microphone >/dev/null 2>&1
+            fi
+            pactl set-default-source Microphone 2>/dev/null
+        fi
+        sleep 5
+    done
+) &
+
 xfce4-session &
 sleep 5
 sh "$here/desktop-theme.sh" "$flavour"
