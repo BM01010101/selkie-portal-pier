@@ -62,7 +62,7 @@ const loadLovableAuth: (() => Promise<unknown>) | undefined =
 
 // The Lovable Auth browser client reads the session from the app's relative /api/auth routes, which
 // server rendering cannot fetch, so on the server the app reads as signed out without a request.
-const overrideLoaded: Promise<void> = loadLovableAuth && typeof window !== 'undefined'
+const overrideLoaded: Promise<void> = loadLovableAuth !== undefined && typeof window !== 'undefined'
   ? loadLovableAuth()
       .then((mod) => {
         const client = (mod as { lovable?: { auth?: LovableAuthClient } }).lovable?.auth;
