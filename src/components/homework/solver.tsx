@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2 } from "lucide-react";
+import { Check, Copy, Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { completeHomework, getHomeworkStatus } from "@/lib/homework.functions";
@@ -15,6 +15,7 @@ const EXAMPLES = [
 /** The interactive solver, styled like the study bot it stands in for. */
 export function Solver() {
   const [question, setQuestion] = useState("");
+  const [copied, setCopied] = useState(false);
   const fetchStatus = useServerFn(getHomeworkStatus);
   const ask = useServerFn(completeHomework);
   // The panel says up front when no key is set, instead of failing after a question.
@@ -32,6 +33,17 @@ export function Solver() {
     event.preventDefault();
     if (trimmed.length < 3) return;
     answer.mutate(trimmed);
+  }
+
+  // One click puts the answer on the clipboard, ready to paste back into the platform.
+  async function copyAnswer(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   }
 
   return (
@@ -132,7 +144,19 @@ export function Solver() {
 
       {answer.data ? (
         <div className="border-t border-white/10 px-4 py-4">
-          <p className="text-xs font-semibold tracking-wider text-[#60a5fa] uppercase">Solution</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-semibold tracking-wider text-[#60a5fa] uppercase">
+              Solution
+            </p>
+            <button
+              type="button"
+              onClick={() => copyAnswer(answer.data.answer)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1 text-xs text-white/70 transition-colors hover:border-white/30 hover:text-white"
+            >
+              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? "Copied" : "Copy answer"}
+            </button>
+          </div>
           <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-white/85">
             {answer.data.answer}
           </p>
