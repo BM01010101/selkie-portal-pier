@@ -21,9 +21,9 @@ const QUESTIONS: { question: string; answer: string }[] = [
     answer: "No. The question stays in your browser and nothing is written to the app's database.",
   },
   {
-    question: "Do I need a key or an account?",
+    question: "Does it cost anything?",
     answer:
-      "Not for maths. It is worked out here with nothing to sign up for. Other subjects would need an AI key added by an adult.",
+      "No. The maths is worked out on the page itself, so there is nothing to sign up for, install or pay for.",
   },
 ];
 

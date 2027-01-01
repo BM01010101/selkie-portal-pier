@@ -10,8 +10,7 @@ import { solveLocally } from "@/lib/local-solver";
 const LOVABLE_GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const GEMINI_GATEWAY = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const MAX_QUESTION = 4000;
-const MISSING_KEY =
-  "The built-in solver only does maths for now. Other subjects need an AI key, which an adult can add later in Secrets.";
+const MISSING_KEY = "The built-in solver only does maths for now.";
 
 const INSTRUCTIONS = [
   "You are a study helper for a student.",

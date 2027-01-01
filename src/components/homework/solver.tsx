@@ -1,9 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Check, Copy, Loader2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { completeHomework, getHomeworkStatus } from "@/lib/homework.functions";
+import { completeHomework } from "@/lib/homework.functions";
 
 const MAX_QUESTION = 4000;
 const EXAMPLES = ["Solve 3x + 7 = 25", "2x² - 5x + 2 = 0", "15% of 240"];
@@ -12,17 +12,9 @@ const EXAMPLES = ["Solve 3x + 7 = 25", "2x² - 5x + 2 = 0", "15% of 240"];
 export function Solver() {
   const [question, setQuestion] = useState("");
   const [copied, setCopied] = useState(false);
-  const fetchStatus = useServerFn(getHomeworkStatus);
   const ask = useServerFn(completeHomework);
-  // The panel says up front when no key is set, instead of failing after a question.
-  const { data: status } = useQuery({
-    queryKey: ["homework", "status"],
-    queryFn: () => fetchStatus(),
-    staleTime: 60_000,
-  });
   const answer = useMutation({ mutationFn: (text: string) => ask({ data: { question: text } }) });
 
-  const ready = status?.ready !== false;
   const trimmed = question.trim();
 
   function submit(event: FormEvent) {
@@ -53,9 +45,7 @@ export function Solver() {
         </div>
         <div>
           <p className="text-sm font-semibold text-white">Study bot</p>
-          <p className="text-xs text-white/50">
-            {ready ? "Online · maths and more" : "Maths solver on · AI off"}
-          </p>
+          <p className="text-xs text-white/50">Maths solver on</p>
         </div>
       </div>
 
@@ -86,13 +76,6 @@ export function Solver() {
             </button>
           ))}
         </div>
-
-        {ready ? null : (
-          <p className="mx-4 mb-4 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50">
-            Maths is worked out here on the page, no account or key needed. Other subjects need an
-            AI key, which an adult can add later in Secrets.
-          </p>
-        )}
 
         <div className="flex items-center justify-between border-t border-white/10 px-4 py-3">
           <span className="text-xs text-white/40">

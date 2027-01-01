@@ -4,7 +4,7 @@ import { HomeworkFaq } from "@/components/homework/faq";
 import { Solver } from "@/components/homework/solver";
 
 const description =
-  "Paste a maths question and get the answer with its working — equations, percentages, sums. Worked out right here, no key needed.";
+  "Paste a maths question and get the answer with its working — equations, percentages, sums. Worked out right here on the page.";
 
 export const Route = createFileRoute("/_authenticated/homework")({
   head: () => ({
@@ -30,8 +30,8 @@ const FEATURES = [
     body: "Each step comes with the reasoning behind it, so the method sticks next time.",
   },
   {
-    title: "No key, no account",
-    body: "The maths is worked out on the page itself, so there is nothing to sign up for or pay.",
+    title: "Nothing to set up",
+    body: "The maths is worked out on the page itself, so there is nothing to install, sign up for or pay.",
   },
 ];
 
