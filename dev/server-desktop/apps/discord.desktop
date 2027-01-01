@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Discord
+Comment=Chat and voice calls in the Discord web app
+Exec=chromium --app=https://discord.com/app --start-maximized --no-sandbox --disable-dev-shm-usage
+Icon=discord
+Terminal=false
+Categories=Network;InstantMessaging;

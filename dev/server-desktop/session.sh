@@ -33,7 +33,7 @@ if [ -f "$here/panel-$flavour.xml" ]; then
     mkdir -p "$conf"
     cp "$here/panel-$flavour.xml" "$conf/xfce4-panel.xml"
     id=17
-    for app in firefox.desktop geforcenow.desktop thunar.desktop xfce4-terminal.desktop; do
+    for app in firefox.desktop geforcenow.desktop thunar.desktop xfce4-terminal.desktop discord.desktop; do
         dir="$HOME/.config/xfce4/panel/launcher-$id"
         id=$((id + 1))
         mkdir -p "$dir"
