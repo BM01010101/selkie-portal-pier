@@ -1,15 +1,10 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { Loader2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { completeHomework, getHomeworkStatus } from "@/lib/homework.functions";
+import { HomeworkFaq } from "@/components/homework/faq";
+import { Solver } from "@/components/homework/solver";
 
-const description = "Paste a homework question and get the answer with its working.";
+const description =
+  "Paste any homework question and get the answer with its working — maths, science, English, anything.";
 
 export const Route = createFileRoute("/_authenticated/homework")({
   head: () => ({
@@ -25,89 +20,98 @@ export const Route = createFileRoute("/_authenticated/homework")({
   component: HomeworkPage,
 });
 
-const MAX_QUESTION = 4000;
+const FEATURES = [
+  {
+    title: "Step-by-step",
+    body: "Clear solving steps that guide you to every solution, not just the final line.",
+  },
+  {
+    title: "Why & how",
+    body: "Each step comes with the reasoning behind it, so the method sticks next time.",
+  },
+  {
+    title: "Any subject",
+    body: "Algebra, integrals, chemistry, essay plans — one box for all of it.",
+  },
+];
+
+function jumpTo(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 function HomeworkPage() {
-  const [question, setQuestion] = useState("");
-  const fetchStatus = useServerFn(getHomeworkStatus);
-  const ask = useServerFn(completeHomework);
-  // The page says up front when the AI key is missing, instead of failing after a question.
-  const { data: status } = useQuery({
-    queryKey: ["homework", "status"],
-    queryFn: () => fetchStatus(),
-    staleTime: 60_000,
-  });
-  const answer = useMutation({
-    mutationFn: (text: string) => ask({ data: { question: text } }),
-  });
-
-  const ready = status?.ready !== false;
-  const trimmed = question.trim();
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (trimmed.length < 3) return;
-    answer.mutate(trimmed);
-  }
-
   return (
-    <div className="mx-auto max-w-3xl p-4 sm:p-6">
-      <div className="rounded-lg border border-border bg-card p-6">
-        <h1 className="text-lg font-semibold">Homework</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+    <div className="bg-[#050505]">
+      <section className="mx-auto w-full max-w-4xl px-5 pt-16 pb-10 text-center sm:pt-24">
+        <p className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1 text-xs text-white/60">
+          <span className="size-1.5 rounded-full bg-[#3b82f6]" />
+          Answers, instantly
+        </p>
+        <h1 className="mt-6 text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-6xl">
+          <span className="bg-gradient-to-r from-[#60a5fa] via-white to-white bg-clip-text text-transparent">
+            Homework, answered instantly.
+          </span>
+        </h1>
+        <p className="mx-auto mt-5 max-w-xl text-base text-white/60 sm:text-lg">{description}</p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => jumpTo("solver")}
+            className="rounded-lg bg-[#3b82f6] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2f6fe0]"
+          >
+            Solve a question
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpTo("how")}
+            className="rounded-lg border border-white/20 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:border-white/40"
+          >
+            How it works
+          </button>
+        </div>
 
-        {ready ? null : (
-          <p className="mt-4 rounded-md border border-border bg-secondary px-3 py-2 text-sm text-muted-foreground">
-            Homework is switched off until the{" "}
-            <code className="font-mono text-xs">LOVABLE_API_KEY</code> secret is added to this app.
+        <div className="mx-auto mt-12 w-full max-w-2xl text-left">
+          <Solver />
+        </div>
+      </section>
+
+      <section id="how" className="mx-auto w-full max-w-5xl px-5 py-20">
+        <h2 className="text-center text-3xl font-bold tracking-tight text-white">
+          Your all-in-one <span className="text-[#60a5fa]">study toolkit</span>
+        </h2>
+        <div className="mt-10 grid gap-4 sm:grid-cols-3">
+          {FEATURES.map((feature, index) => (
+            <div
+              key={feature.title}
+              className="rounded-2xl border border-white/10 bg-[#0a0a0a] p-6"
+            >
+              <span className="font-mono text-xs text-[#60a5fa]">0{index + 1}</span>
+              <h3 className="mt-3 text-base font-semibold text-white">{feature.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-white/60">{feature.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <HomeworkFaq />
+
+      <section className="mx-auto w-full max-w-3xl px-5 pb-24 text-center">
+        <div className="rounded-2xl border border-white/10 bg-[#0a0a0a] p-10">
+          <h2 className="text-2xl font-bold tracking-tight text-white">
+            Stuck on a question right now?
+          </h2>
+          <p className="mt-3 text-sm text-white/60">
+            Paste it in and the working comes back in seconds.
           </p>
-        )}
-
-        <form className="mt-5 grid gap-3" onSubmit={submit}>
-          <Label htmlFor="question">Your question</Label>
-          <Textarea
-            id="question"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            rows={6}
-            maxLength={MAX_QUESTION}
-            placeholder="e.g. Solve 3x + 7 = 25 and explain each step."
-            disabled={answer.isPending || !ready}
-          />
-          <div className="flex items-center gap-3">
-            <Button type="submit" disabled={answer.isPending || !ready || trimmed.length < 3}>
-              {answer.isPending ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Working it out…
-                </>
-              ) : (
-                "Complete my homework"
-              )}
-            </Button>
-            {question.length > 0 ? (
-              <span className="text-xs text-muted-foreground">
-                {question.length}/{MAX_QUESTION}
-              </span>
-            ) : null}
-          </div>
-        </form>
-
-        {answer.isError ? (
-          <p className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {answer.error instanceof Error
-              ? answer.error.message
-              : "The answer could not be generated."}
-          </p>
-        ) : null}
-
-        {answer.data ? (
-          <section className="mt-6 border-t border-border pt-4">
-            <h2 className="text-sm font-semibold">Answer</h2>
-            <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap">{answer.data.answer}</p>
-          </section>
-        ) : null}
-      </div>
+          <button
+            type="button"
+            onClick={() => jumpTo("solver")}
+            className="mt-6 rounded-lg bg-[#3b82f6] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#2f6fe0]"
+          >
+            Start solving
+          </button>
+        </div>
+      </section>
     </div>
   );
 }
