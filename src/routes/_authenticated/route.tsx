@@ -33,8 +33,9 @@ function SignedInLayout() {
     queryFn: () => getAdminAccess(),
     staleTime: 60_000,
   });
-  const navItems: { to: "/session" | "/profile" | "/admin"; label: string }[] = [
+  const navItems: { to: "/session" | "/homework" | "/profile" | "/admin"; label: string }[] = [
     { to: "/session", label: "Desktop" },
+    { to: "/homework", label: "Homework" },
     { to: "/profile", label: "Profile" },
   ];
   if (access?.admin) navItems.push({ to: "/admin", label: "Admin" });
