@@ -7,7 +7,7 @@
       "dependencies": {
         "@hookform/resolvers": "^5.2.2",
         "@lovable.dev/cloud-auth-js": "^1.3.0",
-        "@lovable.dev/lovable-auth-js": "^1.24.0",
+        "@lovable.dev/lovable-auth-js": "1.38.1",
         "@lovableapis/identity": "^1.7.0",
         "@radix-ui/react-accordion": "^1.2.12",
         "@radix-ui/react-alert-dialog": "^1.1.15",
@@ -264,7 +264,7 @@
 
     "@lovable.dev/cloud-auth-js": ["@lovable.dev/cloud-auth-js@1.3.0", "", { "peerDependencies": { "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["react"] }, "sha512-YkNl2/5fDFMwOLiFvcWk79Z9W0bv3LqXU2qiIC78+qAqaBSqQOwtDu3lZwjyz2I408EJr1wWLeGYv4BS3VJJCQ=="],
 
-    "@lovable.dev/lovable-auth-js": ["@lovable.dev/lovable-auth-js@1.28.5", "", { "dependencies": { "jose": "^6.2.2" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0" } }, "sha512-ENUgGb4gJnUTEEgI7wSUToHfTRXwBSMBZaUHm+bk1JHM6PWlohtskZQkqmJegExyon2QeFbka2+NdGZlo+VRgA=="],
+    "@lovable.dev/lovable-auth-js": ["@lovable.dev/lovable-auth-js@1.38.1", "", { "dependencies": { "jose": "^6.2.2" }, "peerDependencies": { "@supabase/supabase-js": "^2.0.0", "@tanstack/react-start": "^1.0.0", "react": "^18.0.0 || ^19.0.0" }, "optionalPeers": ["@supabase/supabase-js", "@tanstack/react-start"] }, "sha512-231N7ren3EZ0Ym0GXuQrwqSAJ0bdr5c7+PBLAaSAzNlBiHXYutRattPAOi8llRE4WIQxD5teC0/YUeUWPufF6w=="],
 
     "@lovable.dev/vite-tanstack-config": ["@lovable.dev/vite-tanstack-config@2.31.0", "", { "dependencies": { "@tanstack/devtools-vite": "^0.8.1", "lightningcss": "^1.30.0" }, "peerDependencies": { "@tailwindcss/vite": ">=4.0.0", "@tanstack/react-start": ">=1.100.0", "@vitejs/plugin-react": ">=4.0.0", "nitro": ">=3.0.260603-beta", "vite": ">=5.0.0 <9.0.0", "vite-tsconfig-paths": ">=6.0.0" }, "optionalPeers": ["nitro"] }, "sha512-vIfccpO53mkQ/D8n1R3zs1imjJNye8Gv26r/UvKXD7WKLpo4BqGAXXUJ5kyl5iy7w1f3H35RT10PKeG4jNnLUw=="],
 
