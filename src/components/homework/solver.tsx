@@ -6,11 +6,7 @@ import { useState, type FormEvent } from "react";
 import { completeHomework, getHomeworkStatus } from "@/lib/homework.functions";
 
 const MAX_QUESTION = 4000;
-const EXAMPLES = [
-  "Solve 3x + 7 = 25",
-  "Differentiate x² sin x",
-  "Explain photosynthesis in 3 steps",
-];
+const EXAMPLES = ["Solve 3x + 7 = 25", "2x² - 5x + 2 = 0", "15% of 240"];
 
 /** The interactive solver, styled like the study bot it stands in for. */
 export function Solver() {
@@ -58,7 +54,7 @@ export function Solver() {
         <div>
           <p className="text-sm font-semibold text-white">Study bot</p>
           <p className="text-xs text-white/50">
-            {ready ? "Online · answers in seconds" : "Offline · needs a key"}
+            {ready ? "Online · maths and more" : "Maths solver on · AI off"}
           </p>
         </div>
       </div>
@@ -73,36 +69,28 @@ export function Solver() {
           onChange={(event) => setQuestion(event.target.value)}
           rows={5}
           maxLength={MAX_QUESTION}
-          disabled={answer.isPending || !ready}
-          placeholder="Paste your homework question here — maths, science, English, anything."
+          disabled={answer.isPending}
+          placeholder="Paste a maths question here — equations, percentages, sums."
           className="w-full resize-y bg-transparent px-4 py-4 text-sm text-white placeholder:text-white/40 focus:outline-none disabled:opacity-60"
         />
 
-        {ready ? (
-          <div className="flex flex-wrap gap-2 px-4 pb-4">
-            {EXAMPLES.map((example) => (
-              <button
-                key={example}
-                type="button"
-                onClick={() => setQuestion(example)}
-                className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/70 transition-colors hover:border-white/30 hover:text-white"
-              >
-                {example}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="mx-4 mb-4 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
-            Answers are off until a key is added: get a free one at{" "}
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
+        <div className="flex flex-wrap gap-2 px-4 pb-4">
+          {EXAMPLES.map((example) => (
+            <button
+              key={example}
+              type="button"
+              onClick={() => setQuestion(example)}
+              className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/70 transition-colors hover:border-white/30 hover:text-white"
             >
-              aistudio.google.com/apikey
-            </a>{" "}
-            and save it as <code className="font-mono">GEMINI_API_KEY</code> in Secrets.
+              {example}
+            </button>
+          ))}
+        </div>
+
+        {ready ? null : (
+          <p className="mx-4 mb-4 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/50">
+            Maths is worked out here on the page, no account or key needed. Other subjects need an
+            AI key, which an adult can add later in Secrets.
           </p>
         )}
 
@@ -112,7 +100,7 @@ export function Solver() {
           </span>
           <button
             type="submit"
-            disabled={answer.isPending || !ready || trimmed.length < 3}
+            disabled={answer.isPending || trimmed.length < 3}
             className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2f6fe0] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {answer.isPending ? (

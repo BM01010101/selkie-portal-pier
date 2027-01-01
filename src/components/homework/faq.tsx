@@ -9,22 +9,21 @@ const QUESTIONS: { question: string; answer: string }[] = [
   {
     question: "What can I ask?",
     answer:
-      "Any subject — maths, sciences, English, history. Paste the question exactly as it is written and the answer comes back with the working.",
+      "Maths: equations, quadratics, percentages, sums with brackets and powers. Paste the question as it is written and the answer comes back with the working.",
   },
   {
     question: "How does it answer?",
     answer:
-      "A language model writes the answer and shows the steps it took, so you can follow the reasoning instead of copying a number.",
+      "The solver works the question out on the page itself, step by step, so you can follow the method instead of copying a number.",
   },
   {
     question: "Does it save my questions?",
-    answer:
-      "No. A question goes to the model and the answer is shown on the page; nothing is written to the app's database.",
+    answer: "No. The question stays in your browser and nothing is written to the app's database.",
   },
   {
-    question: "Why does it say answers are off?",
+    question: "Do I need a key or an account?",
     answer:
-      "The page needs an AI key before it can answer. Save GEMINI_API_KEY in Secrets — a free key from aistudio.google.com/apikey works.",
+      "Not for maths. It is worked out here with nothing to sign up for. Other subjects would need an AI key added by an adult.",
   },
 ];
 

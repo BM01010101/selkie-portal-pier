@@ -4,7 +4,7 @@ import { HomeworkFaq } from "@/components/homework/faq";
 import { Solver } from "@/components/homework/solver";
 
 const description =
-  "Paste any homework question and get the answer with its working — maths, science, English, anything.";
+  "Paste a maths question and get the answer with its working — equations, percentages, sums. Worked out right here, no key needed.";
 
 export const Route = createFileRoute("/_authenticated/homework")({
   head: () => ({
@@ -30,8 +30,8 @@ const FEATURES = [
     body: "Each step comes with the reasoning behind it, so the method sticks next time.",
   },
   {
-    title: "Any subject",
-    body: "Algebra, integrals, chemistry, essay plans — one box for all of it.",
+    title: "No key, no account",
+    body: "The maths is worked out on the page itself, so there is nothing to sign up for or pay.",
   },
 ];
 

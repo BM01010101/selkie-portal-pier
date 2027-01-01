@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { solveLocally } from "@/lib/local-solver";
 
 // Model calls stay on the server, so the key never reaches the browser.
 // Lovable's gateway is used when its key is present; otherwise a Google AI Studio key
@@ -10,7 +11,7 @@ const LOVABLE_GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const GEMINI_GATEWAY = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const MAX_QUESTION = 4000;
 const MISSING_KEY =
-  "Answers are off until a key is added: get a free one at aistudio.google.com/apikey and save it as GEMINI_API_KEY in Secrets.";
+  "The built-in solver only does maths for now. Other subjects need an AI key, which an adult can add later in Secrets.";
 
 const INSTRUCTIONS = [
   "You are a study helper for a student.",
@@ -72,6 +73,9 @@ export const completeHomework = createServerFn({ method: "POST" })
       .object({ question: z.string().trim().min(3, "Type your question first.").max(MAX_QUESTION) })
       .parse(input),
   )
-  .handler(async ({ data }): Promise<{ answer: string }> => ({
-    answer: await askModel(data.question),
-  }));
+  .handler(async ({ data }): Promise<{ answer: string }> => {
+    // Maths is worked out in the app itself, with no key and no outside service.
+    const local = solveLocally(data.question);
+    if (local) return local;
+    return { answer: await askModel(data.question) };
+  });
